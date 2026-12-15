@@ -145,6 +145,7 @@ This writes the current data and timestamp into `assets/snapshot.js`. The UI lab
 - The dashboard is for information only and is **not investment advice**.
 - The five companies are chosen for pure-play defence exposure, not as a recommendation.
 - Numbers are displayed with Indian digit grouping (lakh/crore).
+- On cloud hosts (including Render's free plan), Yahoo Finance may rate-limit or briefly refuse requests from the data-center IP. The server then serves its cache, and the page falls back to the saved snapshot rather than showing invented prices.
 
 ## Adding or changing companies
 
