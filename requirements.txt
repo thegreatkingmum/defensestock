@@ -1,0 +1,2 @@
+# Defence Watch uses only the Python standard library.
+# This file exists so Render's Python build has an explicit install step.
