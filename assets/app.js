@@ -83,6 +83,8 @@
   const RANGE_LABELS = { "1d": "1D", "5d": "5D", "1mo": "1M", "3mo": "3M", "6mo": "6M", "1y": "1Y" };
   const REFRESH_MS = 30000;
   const IST = "Asia/Kolkata";
+  const LOG_KEY = "defence-watch:price-log:v1";
+  const LOG_LIMIT = 500;
 
   const state = {
     mode: "loading", // loading | live | stale | snapshot | error
@@ -97,6 +99,10 @@
     snapshotAt: null,
     loading: false,
     modalReturnFocus: null,
+    log: [], // newest first: { t, symbol, code, price, prev }
+    logFilter: "all",
+    logReturnFocus: null,
+    observed: {}, // symbol -> { price, live } for change detection
   };
 
   const els = {};
@@ -116,6 +122,7 @@
   const dateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: IST, day: "2-digit", month: "short", year: "numeric" });
   const dateShortFmt = new Intl.DateTimeFormat("en-IN", { timeZone: IST, day: "2-digit", month: "short" });
   const monthYearFmt = new Intl.DateTimeFormat("en-IN", { timeZone: IST, month: "short", year: "2-digit" });
+  const dayKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit" });
 
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
   const nearZero = (v) => (Math.abs(v) < 0.005 ? 0 : v);
@@ -230,6 +237,7 @@
       "modal", "modalClose", "modalTitle", "modalMeta", "modalDesc", "modalFocus",
       "modalPrice", "modalChip", "modalUpdated", "rangeTabs", "modalChart", "modalStats",
       "modalNse", "modalYahoo",
+      "logBtn", "logSidebar", "logClose", "logEyebrow", "logClear", "logFilters", "logList", "logEmpty",
     ];
     for (const id of ids) els[id] = document.getElementById(id);
   }
@@ -287,6 +295,8 @@
   }
 
   function updateCards({ flash = false } = {}) {
+    let logChanged = false;
+
     COMPANIES.forEach((company) => {
       const quote = state.quotes[company.symbol];
       const row = rowEls[company.symbol];
@@ -297,6 +307,15 @@
       const lastPoint = points.length ? points[points.length - 1][1] : null;
       const price = meta.price ?? lastPoint;
       if (price == null) return;
+
+      // Record a log entry whenever consecutive live observations disagree.
+      const live = state.mode === "live" || state.mode === "stale";
+      const previousObservation = state.observed[company.symbol];
+      if (live && previousObservation?.live && Math.abs(price - previousObservation.price) > 0.001) {
+        recordPriceChange(company, price, previousObservation.price);
+        logChanged = true;
+      }
+      state.observed[company.symbol] = { price, live };
 
       const previous = meta.previousClose;
       const change = meta.change ?? (previous ? price - previous : null);
@@ -331,6 +350,164 @@
       row.querySelector(".row__w52").textContent = fmt52(meta.fiftyTwoWeekLow, meta.fiftyTwoWeekHigh);
       row.querySelector(".row__vol").textContent = fmtVol(meta.volume);
     });
+
+    if (logChanged && !els.logSidebar.hidden) renderLog();
+  }
+
+  /* ------------------------------------------------------------------------
+     Price log
+     ------------------------------------------------------------------------ */
+
+  function loadLog() {
+    try {
+      const raw = localStorage.getItem(LOG_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter(
+          (entry) =>
+            entry &&
+            Number.isFinite(entry.t) &&
+            typeof entry.symbol === "string" &&
+            Number.isFinite(entry.price) &&
+            Number.isFinite(entry.prev)
+        )
+        .slice(0, LOG_LIMIT);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveLog() {
+    try {
+      localStorage.setItem(LOG_KEY, JSON.stringify(state.log));
+    } catch (error) {
+      // Storage unavailable (private mode, quota) — keep the log in memory.
+    }
+  }
+
+  function recordPriceChange(company, price, prev) {
+    state.log.unshift({ t: Date.now(), symbol: company.symbol, code: company.code, price, prev });
+    if (state.log.length > LOG_LIMIT) state.log.length = LOG_LIMIT;
+    saveLog();
+  }
+
+  function logDayLabel(ms) {
+    const key = dayKeyFmt.format(new Date(ms));
+    const now = Date.now();
+    if (key === dayKeyFmt.format(new Date(now))) return `Today · ${dateShortFmt.format(new Date(ms))}`;
+    if (key === dayKeyFmt.format(new Date(now - 86400000))) return `Yesterday · ${dateShortFmt.format(new Date(ms))}`;
+    return dateFmt.format(new Date(ms));
+  }
+
+  function buildLogFilters() {
+    const filters = [{ key: "all", label: "All" }].concat(
+      COMPANIES.map((company) => ({ key: company.symbol, label: company.code }))
+    );
+    const fragment = document.createDocumentFragment();
+    for (const filter of filters) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "log__filter";
+      button.dataset.filter = filter.key;
+      button.textContent = filter.label;
+      button.setAttribute("aria-pressed", String(state.logFilter === filter.key));
+      fragment.appendChild(button);
+    }
+    els.logFilters.appendChild(fragment);
+  }
+
+  function renderLog() {
+    const list = els.logList;
+    const filter = state.logFilter;
+    const entries = state.log.filter((entry) => filter === "all" || entry.symbol === filter);
+    const count = state.log.length;
+
+    els.logEyebrow.textContent = count ? `Activity · ${count} change${count === 1 ? "" : "s"}` : "Activity";
+    els.logClear.disabled = count === 0;
+
+    const scrollTop = list.scrollTop;
+    list.innerHTML = "";
+
+    if (!entries.length) {
+      list.hidden = true;
+      els.logEmpty.hidden = false;
+      els.logEmpty.textContent = count
+        ? "No price changes recorded for this company yet."
+        : "No price changes recorded yet. Quotes are checked every 30 seconds; entries appear here when a price moves.";
+      return;
+    }
+
+    list.hidden = false;
+    els.logEmpty.hidden = true;
+
+    const fragment = document.createDocumentFragment();
+    let currentDay = null;
+
+    for (const entry of entries) {
+      const dayKey = dayKeyFmt.format(new Date(entry.t));
+      if (dayKey !== currentDay) {
+        currentDay = dayKey;
+        const day = document.createElement("li");
+        day.className = "log__day";
+        day.textContent = logDayLabel(entry.t);
+        fragment.appendChild(day);
+      }
+
+      const delta = entry.price - entry.prev;
+      const pct = entry.prev ? (delta / entry.prev) * 100 : null;
+      const stamp = `${dateFmt.format(new Date(entry.t))}, ${clockFmt.format(new Date(entry.t))} IST`;
+
+      const item = document.createElement("li");
+      item.className = "log__item";
+      item.title = `${entry.code} · ${fmtPrice(entry.price)} · ${fmtChange(delta)} (${fmtPct(pct)}) · ${stamp}`;
+
+      const time = document.createElement("span");
+      time.className = "log__time";
+      time.textContent = clockFmt.format(new Date(entry.t));
+
+      const code = document.createElement("span");
+      code.className = "log__code";
+      code.textContent = entry.code;
+
+      const price = document.createElement("span");
+      price.className = "log__price";
+      price.textContent = fmtPrice(entry.price);
+
+      const move = document.createElement("span");
+      move.className = "log__delta " + signClass(delta);
+      move.textContent = fmtChange(delta);
+
+      item.append(time, code, price, move);
+      fragment.appendChild(item);
+    }
+
+    list.appendChild(fragment);
+
+    // Stay at the top to follow the newest entries; otherwise keep the reader's place.
+    list.scrollTop = scrollTop < 24 ? 0 : scrollTop;
+  }
+
+  function openLog() {
+    if (!els.logSidebar.hidden) return;
+    state.logReturnFocus = document.activeElement;
+    renderLog();
+    els.logSidebar.hidden = false;
+    document.body.classList.add("log-open");
+    els.logBtn.setAttribute("aria-expanded", "true");
+    els.logClose.focus({ preventScroll: true });
+  }
+
+  function closeLog() {
+    if (els.logSidebar.hidden) return;
+    els.logSidebar.hidden = true;
+    document.body.classList.remove("log-open");
+    els.logBtn.setAttribute("aria-expanded", "false");
+    const focus = state.logReturnFocus;
+    state.logReturnFocus = null;
+    if (focus && focus.isConnected && typeof focus.focus === "function") focus.focus({ preventScroll: true });
+    else els.logBtn.focus({ preventScroll: true });
   }
 
   /* ------------------------------------------------------------------------
@@ -1292,8 +1469,8 @@
     if (focus && typeof focus.focus === "function") focus.focus({ preventScroll: true });
   }
 
-  function trapFocus(event) {
-    const focusable = els.modal.querySelectorAll(
+  function trapFocus(event, container = els.modal) {
+    const focusable = container.querySelectorAll(
       'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
     );
     if (!focusable.length) return;
@@ -1332,7 +1509,57 @@
     els.modalClose.addEventListener("click", closeModal);
     els.modal.querySelectorAll("[data-close]").forEach((node) => node.addEventListener("click", closeModal));
 
+    els.logBtn.addEventListener("click", () => {
+      if (els.logSidebar.hidden) openLog();
+      else closeLog();
+    });
+    els.logClose.addEventListener("click", closeLog);
+    els.logSidebar.querySelectorAll("[data-log-close]").forEach((node) => node.addEventListener("click", closeLog));
+
+    els.logFilters.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-filter]");
+      if (!button) return;
+      state.logFilter = button.dataset.filter;
+      for (const filterButton of els.logFilters.querySelectorAll("button")) {
+        filterButton.setAttribute("aria-pressed", String(filterButton.dataset.filter === state.logFilter));
+      }
+      renderLog();
+    });
+
+    let logClearTimer = 0;
+    els.logClear.addEventListener("click", () => {
+      if (!state.log.length) return;
+      if (els.logClear.dataset.confirm !== "true") {
+        els.logClear.dataset.confirm = "true";
+        els.logClear.textContent = "Confirm clear";
+        window.clearTimeout(logClearTimer);
+        logClearTimer = window.setTimeout(() => {
+          els.logClear.dataset.confirm = "false";
+          els.logClear.textContent = "Clear";
+        }, 4000);
+        return;
+      }
+      window.clearTimeout(logClearTimer);
+      els.logClear.dataset.confirm = "false";
+      els.logClear.textContent = "Clear";
+      state.log = [];
+      state.logFilter = "all";
+      for (const filterButton of els.logFilters.querySelectorAll("button")) {
+        filterButton.setAttribute("aria-pressed", String(filterButton.dataset.filter === "all"));
+      }
+      saveLog();
+      renderLog();
+    });
+
     document.addEventListener("keydown", (event) => {
+      if (!els.logSidebar.hidden) {
+        if (event.key === "Escape") {
+          closeLog();
+          return;
+        }
+        if (event.key === "Tab") trapFocus(event, els.logSidebar);
+        return;
+      }
       if (els.modal.hidden) return;
       if (event.key === "Escape") {
         closeModal();
@@ -1369,7 +1596,10 @@
 
   function init() {
     cacheEls();
+    state.log = loadLog();
     buildWatchlist();
+    buildLogFilters();
+    renderLog();
     bindEvents();
 
     els.istClock.textContent = clockFmt.format(new Date());

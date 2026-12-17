@@ -70,11 +70,12 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
 - **Watchlist table**: company, price, 1-day change, intraday sparkline, day range, 52-week range and volume; collapses to a compact list on mobile.
 - **Detail drawer**: interactive 1D / 5D / 1M / 3M / 6M / 1Y charts with crosshair tooltips, previous close, day and 52-week ranges, volume and range position, plus a short company profile and links to NSE and Yahoo Finance.
 - **Relative performance**: all five companies indexed to 100 over 1M / 3M / 6M / 1Y, with a multi-stock hover tooltip.
+- **Price log sidebar**: every observed price change is timestamped `HH:MM:SS` (IST) with the stock, new price and move, recorded on each refresh while the page is open. Open it from the **Price log** button in the top bar; filter by company, clear with two-step confirmation, and keep the last 500 entries in browser storage.
 - **Market clock**: IST time and NSE session status (pre-open, open, closed).
 - **Graceful offline mode**: if the feed is unavailable, the last generated snapshot is shown with a clear warning instead of stale data masquerading as live.
 - **Light and dark themes**: light editorial default with a neutral charcoal dark mode that follows the operating system (`prefers-color-scheme`); charts use theme-tuned palettes.
 - **Typography**: self-hosted Inter variable font (SIL Open Font License) with tabular figures; no external requests, no third-party JavaScript.
-- Responsive layout, keyboard-accessible watchlist and drawer with focus trapping, reduced-motion support and no tracking.
+- Responsive layout, keyboard-accessible watchlist, drawer and log sidebar with focus trapping, reduced-motion support and no tracking.
 
 ## How it works
 

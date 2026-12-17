@@ -36,6 +36,7 @@
   --chart-guide: #9aa0a8;
   --shadow-pop: 0 10px 30px rgba(18, 24, 34, 0.12), 0 2px 6px rgba(18, 24, 34, 0.06);
   --shadow-drawer: -18px 0 48px rgba(18, 24, 34, 0.14);
+  --shadow-sidebar: 18px 0 48px rgba(18, 24, 34, 0.14);
   --backdrop: rgba(15, 18, 24, 0.4);
 
   --font: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -71,6 +72,7 @@
     --chart-guide: #6b7380;
     --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
     --shadow-drawer: -18px 0 48px rgba(0, 0, 0, 0.45);
+    --shadow-sidebar: 18px 0 48px rgba(0, 0, 0, 0.45);
     --backdrop: rgba(0, 0, 0, 0.55);
   }
 }
@@ -103,7 +105,8 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-body.modal-open {
+body.modal-open,
+body.log-open {
   overflow: hidden;
 }
 
@@ -302,6 +305,35 @@ a:hover {
 
 .btn--icon.is-loading svg {
   animation: spin 0.8s linear infinite;
+}
+
+.btn--log {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.btn--log:hover,
+.btn--log[aria-expanded="true"] {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--panel-2);
+}
+
+.btn--log svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
 }
 
 .btn--text {
@@ -947,6 +979,226 @@ a:hover {
 }
 
 /* --------------------------------------------------------------------------
+   Price log sidebar
+   -------------------------------------------------------------------------- */
+
+.log {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.log[hidden] {
+  display: none;
+}
+
+.log__backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--backdrop);
+  animation: fade-in 0.18s ease-out;
+}
+
+.log__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100%);
+  height: 100%;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  box-shadow: var(--shadow-sidebar);
+  overflow: hidden;
+  animation: log-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes log-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+
+.log__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 20px 0;
+}
+
+.log__eyebrow {
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+.log__head h2 {
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.018em;
+  color: var(--ink);
+}
+
+.log__tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px 0;
+}
+
+.log__hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.log__clear {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.log__clear[data-confirm="true"] {
+  color: var(--down);
+}
+
+.log__clear:disabled {
+  opacity: 0.45;
+  cursor: default;
+  text-decoration: none;
+}
+
+.log__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 14px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.log__filter {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 550;
+  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.log__filter:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.log__filter[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--panel);
+}
+
+.log__list {
+  flex: 1;
+  margin: 0;
+  padding: 4px 20px 12px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.log__list[hidden] {
+  display: none;
+}
+
+.log__day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 0 6px;
+  background: var(--panel);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.log__item {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.log__item:last-child {
+  border-bottom: 0;
+}
+
+.log__time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+.log__code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log__price {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.log__delta {
+  min-width: 52px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.log__empty {
+  flex: 1;
+  padding: 30px 26px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+  text-align: center;
+}
+
+.log__empty[hidden] {
+  display: none;
+}
+
+.log__foot {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--faint);
+}
+
+/* --------------------------------------------------------------------------
    Detail drawer
    -------------------------------------------------------------------------- */
 
@@ -1282,6 +1534,16 @@ a:hover {
   .topbar__meta {
     gap: 12px;
   }
+
+  .btn--log {
+    justify-content: center;
+    width: 32px;
+    padding: 0;
+  }
+
+  .btn--log .btn__label {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1351,6 +1613,23 @@ a:hover {
 
   .footer__inner {
     flex-direction: column;
+  }
+
+  .log__head {
+    padding: 18px 18px 0;
+  }
+
+  .log__tools,
+  .log__filters {
+    padding-inline: 18px;
+  }
+
+  .log__list {
+    padding-inline: 18px;
+  }
+
+  .log__foot {
+    padding-inline: 18px;
   }
 
   .drawer__head {
