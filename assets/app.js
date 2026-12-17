@@ -103,6 +103,12 @@
     logFilter: "all",
     logReturnFocus: null,
     observed: {}, // symbol -> { price, live } for change detection
+    reportsData: null, // last /api/reports payload
+    reportsError: null,
+    reportsLoading: false,
+    reportsToken: 0,
+    reportsReturnFocus: null,
+    reportsTimer: 0,
   };
 
   const els = {};
@@ -123,6 +129,7 @@
   const dateShortFmt = new Intl.DateTimeFormat("en-IN", { timeZone: IST, day: "2-digit", month: "short" });
   const monthYearFmt = new Intl.DateTimeFormat("en-IN", { timeZone: IST, month: "short", year: "2-digit" });
   const dayKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit" });
+  const reportDateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: IST, weekday: "short", day: "2-digit", month: "short", year: "numeric" });
 
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
   const nearZero = (v) => (Math.abs(v) < 0.005 ? 0 : v);
@@ -238,6 +245,9 @@
       "modalPrice", "modalChip", "modalUpdated", "rangeTabs", "modalChart", "modalStats",
       "modalNse", "modalYahoo",
       "logBtn", "logSidebar", "logClose", "logEyebrow", "logClear", "logFilters", "logList", "logEmpty",
+      "reportsBtn", "reportsSidebar", "reportsClose", "reportsRefresh", "reportsHint", "reportsEyebrow",
+      "reportsMarket", "reportsMarketText", "reportsTodayDate", "reportsTodayLine", "reportsCounts",
+      "reportsList", "reportsListTitle", "reportsEmpty",
     ];
     for (const id of ids) els[id] = document.getElementById(id);
   }
@@ -491,7 +501,8 @@
 
   function openLog() {
     if (!els.logSidebar.hidden) return;
-    state.logReturnFocus = document.activeElement;
+    const active = document.activeElement;
+    state.logReturnFocus = active && active !== document.body ? active : null;
     renderLog();
     els.logSidebar.hidden = false;
     document.body.classList.add("log-open");
@@ -508,6 +519,275 @@
     state.logReturnFocus = null;
     if (focus && focus.isConnected && typeof focus.focus === "function") focus.focus({ preventScroll: true });
     else els.logBtn.focus({ preventScroll: true });
+  }
+
+  /* ------------------------------------------------------------------------
+     Reports (server-side daily PDF price logs)
+     ------------------------------------------------------------------------ */
+
+  const REPORTS_REFRESH_MS = 30000;
+
+  function parseReportDate(dayStr) {
+    return new Date(`${dayStr}T00:00:00+05:30`);
+  }
+
+  function fmtBytes(bytes) {
+    if (bytes == null || !isFinite(bytes)) return "—";
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(2) + " MB";
+    if (bytes >= 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+    return Math.round(bytes) + " B";
+  }
+
+  function reportUrl(meta, download) {
+    const relative = location.protocol !== "http:" && location.protocol !== "https:";
+    const base = relative ? activeApiBase : "";
+    return `${base}/api/reports/${meta.date}.pdf${download ? "?download=1" : ""}`;
+  }
+
+  async function apiReports() {
+    const path = "/api/reports";
+    let lastError = new Error("Report API unreachable");
+    for (const base of apiBases()) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch(base + path, { cache: "no-store", signal: controller.signal });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || data.ok === false) {
+          throw new Error((data && data.error) || `Report API returned ${response.status}`);
+        }
+        activeApiBase = base;
+        return data;
+      } catch (error) {
+        lastError = error.name === "AbortError" ? new Error("Report API timed out") : error;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+    throw lastError;
+  }
+
+  async function loadReports() {
+    const token = ++state.reportsToken;
+    state.reportsLoading = true;
+    renderReports();
+    try {
+      const data = await apiReports();
+      if (token !== state.reportsToken) return;
+      state.reportsData = data;
+      state.reportsError = null;
+    } catch (error) {
+      if (token !== state.reportsToken) return;
+      state.reportsError = error.message || "Reports unavailable";
+    }
+    state.reportsLoading = false;
+    renderReports();
+  }
+
+  function reportsTodayStatus(data) {
+    const market = data.market || {};
+    const today = data.today || {};
+    const status = market.status || "closed";
+    const labels = { open: "Market open", "pre-open": "Pre-open", weekend: "Weekend", closed: "Market closed" };
+    const states = { open: "open", "pre-open": "pre", weekend: "closed", closed: "closed" };
+    const total = today.total_changes || 0;
+    const changes = `${nf0.format(total)} price change${total === 1 ? "" : "s"}`;
+    let line;
+
+    if (market.open) {
+      line = total
+        ? `${changes} logged today so far. The daily PDF is built right after the 15:30 IST close.`
+        : "No price changes logged yet today — every move is recorded as it is polled.";
+      if (today.backfilled && total) line += " Gaps are filled from 1-minute bars.";
+    } else if (status === "pre-open") {
+      line = "Market opens at 09:15 IST. Logging starts with the first tick and the PDF follows the 15:30 IST close.";
+    } else if (status === "weekend") {
+      line = "NSE is closed for the weekend. The next PDF is generated after the next trading day's 15:30 IST close.";
+    } else if (today.has_report) {
+      line = `${changes} recorded today — today's PDF is ready in Saved reports below.`;
+    } else if (total) {
+      line = `${changes} recorded today. Today's PDF is being finalised after the close.`;
+    } else {
+      line = "No trading data recorded today yet. A PDF is stored here after every 15:30 IST close.";
+    }
+    return { status, state: states[status] || "closed", label: labels[status] || "Market closed", line };
+  }
+
+  function renderReports() {
+    const data = state.reportsData;
+    const error = state.reportsError;
+    const reports = (data && data.reports) || [];
+
+    if (data && data.recorder && data.recorder.poll_seconds) {
+      els.reportsHint.textContent = `Server-side recorder checks every ${data.recorder.poll_seconds}s while NSE is open. Daily PDF is saved after the 15:30 IST close.`;
+    }
+    els.reportsRefresh.disabled = state.reportsLoading;
+    els.reportsEyebrow.textContent = reports.length
+      ? `Daily archive · ${reports.length} report${reports.length === 1 ? "" : "s"}`
+      : "Daily archive";
+
+    // Today card
+    els.reportsCounts.hidden = true;
+    els.reportsCounts.innerHTML = "";
+    if (error) {
+      els.reportsMarket.dataset.state = "error";
+      els.reportsMarketText.textContent = "Server offline";
+      els.reportsTodayDate.textContent = "";
+      els.reportsTodayLine.textContent = data
+        ? "Can't refresh from the report server right now — showing the last loaded archive."
+        : "Can't reach the report server. Start the dashboard with server.py to record price changes and build daily PDFs.";
+    } else if (!data) {
+      els.reportsMarket.dataset.state = "closed";
+      els.reportsMarketText.textContent = "Checking…";
+      els.reportsTodayDate.textContent = "";
+      els.reportsTodayLine.textContent = "Checking the server recorder…";
+    } else {
+      const view = reportsTodayStatus(data);
+      els.reportsMarket.dataset.state = view.state;
+      els.reportsMarketText.textContent = view.label;
+      const todayDate = parseReportDate(data.today.date);
+      const isToday = data.today.date === dayKeyFmt.format(new Date());
+      els.reportsTodayDate.textContent = (isToday ? "Today · " : "") + dateShortFmt.format(todayDate);
+      els.reportsTodayLine.textContent = view.line;
+
+      const counts = data.today.counts || {};
+      const last = data.today.last || {};
+      if ((data.today.total_changes || 0) > 0) {
+        const fragment = document.createDocumentFragment();
+        for (const company of COMPANIES) {
+          const n = counts[company.symbol] || 0;
+          const item = document.createElement("li");
+          item.className = "reports__count";
+
+          const code = document.createElement("span");
+          code.className = "reports__count-code";
+          code.textContent = company.code;
+
+          const label = document.createElement("span");
+          label.className = "reports__count-label";
+          label.textContent = `${nf0.format(n)} change${n === 1 ? "" : "s"}`;
+
+          const price = document.createElement("span");
+          price.className = "reports__count-price";
+          price.textContent = fmtPrice(last[company.symbol]);
+
+          item.append(code, label, price);
+          fragment.appendChild(item);
+        }
+        els.reportsCounts.appendChild(fragment);
+        els.reportsCounts.hidden = false;
+      }
+    }
+
+    // Saved reports list
+    els.reportsListTitle.textContent = reports.length ? `Saved reports · ${reports.length}` : "Saved reports";
+    els.reportsList.innerHTML = "";
+    if (reports.length) {
+      els.reportsEmpty.hidden = true;
+      const fragment = document.createDocumentFragment();
+      const todayKey = dayKeyFmt.format(new Date());
+      for (const meta of reports) {
+        const item = document.createElement("li");
+        item.className = "report";
+
+        const head = document.createElement("div");
+        head.className = "report__head";
+        const title = document.createElement("h3");
+        title.className = "report__title";
+        title.textContent = (meta.date === todayKey ? "Today · " : "") + reportDateFmt.format(parseReportDate(meta.date));
+        const badge = document.createElement("span");
+        badge.className = "report__badge";
+        badge.textContent = "PDF";
+        head.append(title, badge);
+
+        const total = meta.total_changes || 0;
+        const metaLine = document.createElement("p");
+        metaLine.className = "report__meta";
+        metaLine.textContent = `${nf0.format(total)} price change${total === 1 ? "" : "s"} · generated ${fmtStamp(meta.generated_at)} · ${fmtBytes(meta.size_bytes)}`;
+
+        const counts = document.createElement("ul");
+        counts.className = "report__counts";
+        counts.setAttribute("aria-label", "Recorded changes per stock");
+        for (const company of COMPANIES) {
+          const n = (meta.counts && meta.counts[company.symbol]) || 0;
+          const cell = document.createElement("li");
+          cell.className = "report__count";
+          cell.title = `${company.code}: ${nf0.format(n)} price change${n === 1 ? "" : "s"}`;
+          const code = document.createElement("span");
+          code.className = "report__count-code";
+          code.textContent = company.code;
+          const value = document.createElement("span");
+          value.className = "report__count-value";
+          value.textContent = nf0.format(n);
+          cell.append(code, value);
+          counts.appendChild(cell);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "report__actions";
+        const view = document.createElement("a");
+        view.className = "report__btn";
+        view.href = reportUrl(meta, false);
+        view.target = "_blank";
+        view.rel = "noopener";
+        view.textContent = "View PDF";
+        view.setAttribute("aria-label", `View PDF price log for ${meta.date}`);
+        const download = document.createElement("a");
+        download.className = "report__btn report__btn--primary";
+        download.href = reportUrl(meta, true);
+        download.download = `defence-watch-price-log-${meta.date}.pdf`;
+        download.textContent = "Download";
+        download.setAttribute("aria-label", `Download PDF price log for ${meta.date}`);
+        actions.append(view, download);
+
+        item.append(head, metaLine, counts, actions);
+        fragment.appendChild(item);
+      }
+      els.reportsList.appendChild(fragment);
+      return;
+    }
+
+    els.reportsEmpty.hidden = false;
+    if (error) {
+      els.reportsEmpty.textContent =
+        "Reports are stored on the server. Start the dashboard with server.py to record price changes and generate daily PDFs.";
+    } else if (data) {
+      els.reportsEmpty.textContent =
+        "No PDF reports stored yet. The first one is created automatically after the next NSE close at 15:30 IST and will appear here.";
+    } else {
+      els.reportsEmpty.hidden = true;
+    }
+  }
+
+  function openReports() {
+    if (!els.reportsSidebar.hidden) return;
+    const active = document.activeElement;
+    state.reportsReturnFocus = active && active !== document.body ? active : null;
+    renderReports();
+    els.reportsSidebar.hidden = false;
+    document.body.classList.add("reports-open");
+    els.reportsBtn.setAttribute("aria-expanded", "true");
+    els.reportsClose.focus({ preventScroll: true });
+    loadReports();
+    window.clearInterval(state.reportsTimer);
+    state.reportsTimer = window.setInterval(() => {
+      if (!els.reportsSidebar.hidden) loadReports();
+    }, REPORTS_REFRESH_MS);
+  }
+
+  function closeReports() {
+    if (els.reportsSidebar.hidden) return;
+    els.reportsSidebar.hidden = true;
+    document.body.classList.remove("reports-open");
+    els.reportsBtn.setAttribute("aria-expanded", "false");
+    window.clearInterval(state.reportsTimer);
+    state.reportsTimer = 0;
+    state.reportsToken += 1;
+    state.reportsLoading = false;
+    const focus = state.reportsReturnFocus;
+    state.reportsReturnFocus = null;
+    if (focus && focus.isConnected && typeof focus.focus === "function") focus.focus({ preventScroll: true });
+    else els.reportsBtn.focus({ preventScroll: true });
   }
 
   /* ------------------------------------------------------------------------
@@ -1516,6 +1796,16 @@
     els.logClose.addEventListener("click", closeLog);
     els.logSidebar.querySelectorAll("[data-log-close]").forEach((node) => node.addEventListener("click", closeLog));
 
+    els.reportsBtn.addEventListener("click", () => {
+      if (els.reportsSidebar.hidden) openReports();
+      else closeReports();
+    });
+    els.reportsClose.addEventListener("click", closeReports);
+    els.reportsSidebar.querySelectorAll("[data-reports-close]").forEach((node) => node.addEventListener("click", closeReports));
+    els.reportsRefresh.addEventListener("click", () => {
+      if (!state.reportsLoading) loadReports();
+    });
+
     els.logFilters.addEventListener("click", (event) => {
       const button = event.target.closest("button[data-filter]");
       if (!button) return;
@@ -1552,6 +1842,14 @@
     });
 
     document.addEventListener("keydown", (event) => {
+      if (!els.reportsSidebar.hidden) {
+        if (event.key === "Escape") {
+          closeReports();
+          return;
+        }
+        if (event.key === "Tab") trapFocus(event, els.reportsSidebar);
+        return;
+      }
       if (!els.logSidebar.hidden) {
         if (event.key === "Escape") {
           closeLog();

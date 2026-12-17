@@ -1,6 +1,6 @@
 # Defence Watch
 
-A stock dashboard for five of India's largest listed defence companies, with live NSE prices, intraday sparklines, session stats and relative-performance charts.
+A stock dashboard for five of India's largest listed defence companies, with live NSE prices, intraday sparklines, session stats, relative-performance charts, a server-side price recorder and automatic daily PDF price logs.
 
 ![Data](https://img.shields.io/badge/data-Yahoo%20Finance-1f5fd1) ![Python](https://img.shields.io/badge/python-3.9%2B-0e8a6d) ![No build step](https://img.shields.io/badge/build-none-5f6775)
 
@@ -61,7 +61,7 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
 
 `server.py` reads Render's `PORT` environment variable, binds to `0.0.0.0` automatically, skips the browser auto-open, and answers health checks at `/api/health`. Every push to `main` triggers a redeploy.
 
-**Free plan notes:** the instance sleeps after 15 minutes without traffic, so the first visit can take ~30–60 seconds to wake. The region is set to Singapore for the lowest latency from India.
+**Free plan notes:** the instance sleeps after 15 minutes without traffic, so the first visit can take ~30–60 seconds to wake. The region is set to Singapore for the lowest latency from India. While a free instance is asleep the background recorder does not run; when it starts again it rebuilds any missing sessions and their PDFs from 1-minute intraday bars (see below).
 
 ## Features
 
@@ -71,21 +71,58 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
 - **Detail drawer**: interactive 1D / 5D / 1M / 3M / 6M / 1Y charts with crosshair tooltips, previous close, day and 52-week ranges, volume and range position, plus a short company profile and links to NSE and Yahoo Finance.
 - **Relative performance**: all five companies indexed to 100 over 1M / 3M / 6M / 1Y, with a multi-stock hover tooltip.
 - **Price log sidebar**: every observed price change is timestamped `HH:MM:SS` (IST) with the stock, new price and move, recorded on each refresh while the page is open. Open it from the **Price log** button in the top bar; filter by company, clear with two-step confirmation, and keep the last 500 entries in browser storage.
+- **Server-side price recorder**: `server.py` polls live quotes for all five stocks every 5 seconds while NSE is open (09:15–15:30 IST, weekdays), independently of any browser tab. Each observed price change is stored under `data/logs/YYYY-MM-DD.json`. Every 5 minutes, and at the close, uncovered minutes are reconciled against Yahoo Finance 1-minute bars so no part of the session is left unrecorded; a missing start-up day fills the earlier minutes the same way.
+- **Daily PDF price log + Reports sidebar**: once the market closes (15:30 IST, plus a short settle delay) the server builds a PDF containing every recorded price change for all five stocks — summary table, per-stock log tables (time, price, change, change %) and method notes — and stores it under `data/reports/`. Open the **Reports** button in the top bar to see today's recorder status, per-stock change counts and every saved report, with **View PDF** and **Download** actions. Previous weekdays without a stored report (up to 5) are backfilled on start-up; exchange holidays with no data are skipped.
 - **Market clock**: IST time and NSE session status (pre-open, open, closed).
-- **Graceful offline mode**: if the feed is unavailable, the last generated snapshot is shown with a clear warning instead of stale data masquerading as live.
+- **Graceful offline mode**: if the feed is unavailable, the last generated snapshot is shown with a clear warning instead of stale data masquerading as live. The Reports sidebar shows a clear "Server offline" state when the report API cannot be reached.
 - **Light and dark themes**: light editorial default with a neutral charcoal dark mode that follows the operating system (`prefers-color-scheme`); charts use theme-tuned palettes.
 - **Typography**: self-hosted Inter variable font (SIL Open Font License) with tabular figures; no external requests, no third-party JavaScript.
-- Responsive layout, keyboard-accessible watchlist, drawer and log sidebar with focus trapping, reduced-motion support and no tracking.
+- Responsive layout, keyboard-accessible watchlist, drawer, log sidebar and reports sidebar with focus trapping, reduced-motion support and no tracking.
 
 ## How it works
 
 ```
 Browser ──> http://127.0.0.1:8000
-              ├── /                static site (index.html, assets/)
-              └── /api/quotes      server-side proxy ──> Yahoo Finance (NSE)
+              ├── /                    static site (index.html, assets/)
+              ├── /api/quotes          server-side proxy ──> Yahoo Finance (NSE)
+              ├── /api/reports         daily PDF archive + recorder status
+              └── /api/reports/<date>.pdf   view or download a saved PDF
+
+Recorder thread ──> Yahoo Finance (5s snapshot poll, 1m bars for gap fill)
+                └──> data/logs/YYYY-MM-DD.json + data/reports/price-log-YYYY-MM-DD.pdf
 ```
 
 Quotes are cached server-side for 25 seconds and per chart range. If Yahoo fails, the server may serve cached values for up to 15 minutes and flags the response as `stale`.
+
+### Price recorder and daily PDFs
+
+- **When it records:** the background thread wakes every 5 seconds. It polls one Yahoo snapshot request for all five symbols between 09:15 and 15:30 IST on weekdays. The first price seen seeds the baseline silently; a change is logged only when the price differs from the last observed price by more than ₹0.001. Quotes whose market timestamp is outside today's session (holidays, stale prints) are ignored.
+- **How gaps are covered:** live polling can miss minutes if the machine sleeps, the network drops or the process restarts. Every 5 minutes during the session, at the close and on start-up, each stock's session is reconciled against Yahoo 1-minute intraday bars: minutes not covered by live samples are inserted from the official 1-minute closes, and each entry's previous price is normalised to the prior row. This keeps the PDF complete even when live polling was interrupted; a full 5-second session is ~23,700 rows (roughly 580 PDF pages).
+- **Close trigger:** 20 seconds after 15:30 IST the day's log is reconciled, the PDF and its metadata are written atomically, and the day is settled. On failure the server retries every 30 seconds. A weekday with no intraday data (exchange holiday) is skipped without creating an empty report.
+- **Backfill:** on start-up, any of the previous 5 weekdays without a stored report is rebuilt from 1-minute bars; the current day is filled up to "now" if the server starts mid-session, and closed after 15:30 if it starts later.
+- **Storage:** `data/logs/YYYY-MM-DD.json` (raw recorded entries) and `data/reports/price-log-YYYY-MM-DD.pdf` plus `.json` metadata. `data/` is gitignored and never served as static files; reports are only exposed through `/api/reports/<date>.pdf` with strict date validation. Set `DEFENCE_WATCH_DATA` to store data elsewhere.
+- **PDF generation:** pure Python standard library (`report_pdf.py`) — no new pip dependencies. Streams are compressed with zlib; pages carry running headers, summary table, per-stock tables with continued headers, method notes and page-number footers.
+- **Cloud hosting caveat:** Render's free filesystem is ephemeral, so history survives only for the life of the instance. After a restart or redeploy the server rebuilds recent weekdays from 1-minute bars; days older than the backfill window that were never downloaded are not kept. Download the PDFs you want to archive.
+- **Tuning:** `DW_POLL_SECONDS` (default 5), `DW_RECONCILE_SECONDS` (default 300), `DW_NO_RECORDER=1` or `--no-recorder` to disable recording.
+
+### Reports API
+
+`GET /api/reports` — recorder status, today's progress and the saved report list.
+
+```json
+{
+  "ok": true,
+  "now": "2026-12-17T20:47:38+05:30",
+  "market": { "open": false, "status": "closed", "date": "2026-12-17" },
+  "today": { "date": "2026-12-17", "has_report": true, "total_changes": 1675, "counts": { "HAL.NS": 339, "...": 0 }, "last": { "HAL.NS": 5426.0 }, "backfilled": false },
+  "recorder": { "running": true, "poll_seconds": 5, "reconcile_seconds": 300 },
+  "reports": [
+    { "date": "2026-12-17", "filename": "price-log-2026-12-17.pdf", "generated_at": "2026-12-17T20:46:15+05:30", "total_changes": 1675, "counts": { "...": 0 }, "closing_prices": { "...": 0 }, "poll_seconds": 5, "size_bytes": 87448, "backfilled": false }
+  ]
+}
+```
+
+`GET /api/reports/<YYYY-MM-DD>.pdf` — the PDF, inline by default; add `?download=1` for an attachment named `defence-watch-price-log-<date>.pdf`.
 
 ### API
 
@@ -129,10 +166,13 @@ This writes the current data and timestamp into `assets/snapshot.js`. The UI lab
 ├── index.html               # page shell
 ├── assets/
 │   ├── styles.css           # light/dark design system
-│   ├── app.js               # data loading, watchlist, charts, detail drawer
+│   ├── app.js               # data loading, watchlist, charts, detail drawer, price log & reports
 │   ├── snapshot.js          # generated offline fallback (do not edit)
 │   └── fonts/               # Inter variable font + OFL licence
-├── server.py                # static server + Yahoo Finance proxy
+├── server.py                # static server + Yahoo proxy + reports API + recorder host
+├── price_log.py             # background recorder, 1-minute bar gap fill, report store
+├── report_pdf.py            # dependency-free PDF generator for daily price logs
+├── data/                    # runtime logs & PDFs (gitignored, created automatically)
 ├── start.bat                # Windows launcher
 ├── render.yaml              # Render Blueprint (one-click deploy)
 ├── requirements.txt         # no third-party packages (Render build step)
@@ -145,6 +185,9 @@ This writes the current data and timestamp into `assets/snapshot.js`. The UI lab
 ## Notes and limitations
 
 - NSE quotes via Yahoo Finance **may be delayed by up to 15 minutes**. This is not a real-time trading terminal.
+- The server recorder logs the snapshot price it observes every 5 seconds (plus 1-minute bar closes for any uncovered minutes). It captures every polled price change, but a move that happens and reverses entirely between two polls is not observable from the feed; open, high, low and volume are not logged.
+- The PDF can be very large on a full session (hundreds of pages) because every recorded change is included, as requested. Generation takes about 1–2 seconds on a typical budget machine.
+- Browser price log entries (the **Price log** sidebar) and server recorder entries (the **Reports** sidebar) are separate: the browser log only knows about refreshes while that tab is open, while the server log and PDFs come from the always-on background thread.
 - Market status follows NSE trading hours (09:15–15:30 IST, weekdays) and **does not account for exchange holidays**.
 - The dashboard is for information only and is **not investment advice**.
 - The five companies are chosen for pure-play defence exposure, not as a recommendation.
@@ -154,7 +197,7 @@ This writes the current data and timestamp into `assets/snapshot.js`. The UI lab
 ## Adding or changing companies
 
 1. Add the company to `COMPANIES` in `assets/app.js`.
-2. Add its Yahoo symbol to `SYMBOLS` in `server.py`.
+2. Add its Yahoo symbol to `SYMBOLS` in `server.py` and `price_log.py` (the recorder drives its own symbol list).
 3. Regenerate `assets/snapshot.js` with `python tools/build_snapshot.py`.
 4. Update the summary copy and sector tags as needed.
 

@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Defence Watch - static site + tiny Yahoo Finance proxy.
+"""Defence Watch - static site + Yahoo Finance proxy + server-side price log.
 
 Run:
     python server.py
 
-The server serves this folder on http://127.0.0.1:8000 and exposes
-/api/quotes?range=1d[&symbol=HAL.NS] so the browser can show live NSE
-quotes without running into CORS restrictions.
+The server serves this folder on http://127.0.0.1:8000 and exposes:
+  /api/quotes?range=1d[&symbol=HAL.NS]  live NSE quotes for the dashboard
+  /api/reports                           daily PDF report index (Reports sidebar)
+  /api/reports/<date>.pdf                generated daily price-log PDF
+  /api/health                            health check
+
+A background recorder (price_log.py) logs every observed price change for all
+five stocks while NSE is open and writes a PDF report after the 15:30 IST close.
 
 No third-party packages are required (Python 3.9+).
 """
@@ -16,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -30,7 +36,10 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import price_log
+
 ROOT = Path(__file__).resolve().parent
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # Keep in sync with assets/app.js.
 SYMBOLS = {
@@ -62,6 +71,7 @@ USER_AGENT = (
 _cache: dict[tuple[str, str], dict] = {}
 _cache_lock = threading.Lock()
 _pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="quote")
+_store: price_log.PriceLogStore | None = None
 
 
 class QuoteError(Exception):
@@ -238,6 +248,19 @@ class DefenceHandler(SimpleHTTPRequestHandler):
         ".webmanifest": "application/manifest+json",
     }
 
+    def __init__(self, *args, directory=None, store=None, recorder=None, **kwargs):
+        self.store = store
+        self.recorder = recorder
+        super().__init__(*args, directory=directory, **kwargs)
+
+    def _store(self) -> price_log.PriceLogStore:
+        global _store
+        if self.store is None:
+            if _store is None:
+                _store = price_log.PriceLogStore(price_log.default_data_dir(ROOT))
+            return _store
+        return self.store
+
     def send_json(self, payload: dict, status: int = 200) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
@@ -248,6 +271,17 @@ class DefenceHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_pdf(self, pdf: bytes, filename: str, attachment: bool = False) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        disposition = "attachment" if attachment else "inline"
+        self.send_header("Content-Disposition", f'{disposition}; filename="{filename}"')
+        self.send_header("Content-Length", str(len(pdf)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(pdf)
+
     def end_headers(self) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -255,11 +289,49 @@ class DefenceHandler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
+    def _handle_reports(self, parsed: urllib.parse.ParseResult) -> bool:
+        """Serve the reports index and daily PDF files. Returns True if handled."""
+        path = parsed.path
+        if path == "/api/reports":
+            payload = price_log.reports_payload(self._store(), self.recorder)
+            self.send_json(payload)
+            return True
+        if not path.startswith("/api/reports/"):
+            return False
+
+        name = urllib.parse.unquote(path[len("/api/reports/"):])
+        if not name.endswith(".pdf"):
+            self.send_json({"ok": False, "error": "Report not found"}, status=404)
+            return True
+        day_str = name[:-4]
+        if not DATE_RE.match(day_str):
+            self.send_json({"ok": False, "error": "Invalid report date"}, status=400)
+            return True
+        pdf = self._store().report_pdf(day_str)
+        if pdf is None:
+            self.send_json(
+                {"ok": False, "error": f"No report stored for {day_str}"},
+                status=404,
+            )
+            return True
+        params = urllib.parse.parse_qs(parsed.query)
+        attachment = (params.get("download") or ["0"])[0] in {"1", "true", "yes"}
+        self.send_pdf(pdf, f"defence-watch-price-log-{day_str}.pdf", attachment)
+        return True
+
     def do_GET(self) -> None:  # noqa: N802 - stdlib naming
         parsed = urllib.parse.urlparse(self.path)
 
         if parsed.path == "/api/health":
             self.send_json({"ok": True, "service": "defence-watch", "symbols": list(SYMBOLS)})
+            return
+
+        if self._handle_reports(parsed):
+            return
+
+        # Internal recorder data is never served as static files.
+        if parsed.path == "/data" or parsed.path.startswith("/data/"):
+            self.send_json({"ok": False, "error": "Not found"}, status=404)
             return
 
         if parsed.path == "/api/quotes":
@@ -326,6 +398,7 @@ def main() -> None:
     parser.add_argument("--host", default=None, help="bind address (default: 127.0.0.1, or 0.0.0.0 in the cloud)")
     parser.add_argument("--port", type=int, default=None, help="preferred port (default: $PORT or 8000)")
     parser.add_argument("--no-open", action="store_true", help="do not open a browser window")
+    parser.add_argument("--no-recorder", action="store_true", help="disable the background price log recorder")
     args = parser.parse_args()
 
     # Render (and most PaaS hosts) set $PORT and require binding to 0.0.0.0.
@@ -334,7 +407,24 @@ def main() -> None:
     base_port = args.port or (int(os.environ["PORT"]) if hosted else 8000)
     port = _pick_port(host, base_port, 1 if hosted else 12)
     handler = partial(DefenceHandler, directory=str(ROOT))
+
+    poll_seconds = price_log.POLL_SECONDS
+    reconcile_seconds = price_log.RECONCILE_SECONDS
+    try:
+        poll_seconds = max(2, int(os.environ.get("DW_POLL_SECONDS", poll_seconds)))
+        reconcile_seconds = max(15, int(os.environ.get("DW_RECONCILE_SECONDS", reconcile_seconds)))
+    except ValueError:
+        pass
+
+    store = price_log.PriceLogStore(price_log.default_data_dir(ROOT), poll_seconds=poll_seconds)
+    recorder = None
+    if not args.no_recorder and os.environ.get("DW_NO_RECORDER") != "1":
+        recorder = price_log.Recorder(store, poll_seconds=poll_seconds, reconcile_seconds=reconcile_seconds)
+
+    handler = partial(DefenceHandler, directory=str(ROOT), store=store, recorder=recorder)
     server = DefenceServer((host, port), handler)
+    if recorder is not None:
+        recorder.start()
 
     loopback = _is_loopback(host)
     url = f"http://127.0.0.1:{port}/" if loopback else f"http://{host}:{port}/"
@@ -344,6 +434,11 @@ def main() -> None:
     print(f"  Listening : {host}:{port}")
     print(f"  Dashboard : {url}")
     print("  Live data : Yahoo Finance (NSE, may be delayed up to 15 min)")
+    if recorder is not None:
+        print(f"  Recorder  : logging every {poll_seconds}s while NSE is open")
+        print(f"  Reports   : daily PDF after 15:30 IST close -> {store.reports_dir}")
+    else:
+        print("  Recorder  : disabled (no daily PDF reports will be generated)")
     print("  Stop      : Ctrl+C")
     print("=" * 58, flush=True)
 
@@ -355,6 +450,8 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nStopping server...", flush=True)
     finally:
+        if recorder is not None:
+            recorder.stop()
         server.server_close()
         _pool.shutdown(wait=False, cancel_futures=True)
 

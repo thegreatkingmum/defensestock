@@ -17,7 +17,7 @@
 
   <header class="topbar">
     <div class="wrap topbar__inner">
-      <a class="brand" href="#main">
+      <a class="brand" href="#main" aria-label="DW Defence Watch">
         <span class="brand__mark" aria-hidden="true">DW</span>
         <span class="brand__name">Defence Watch</span>
       </a>
@@ -35,6 +35,10 @@
         <button class="btn btn--log" id="logBtn" type="button" aria-label="Price log" aria-controls="logSidebar" aria-expanded="false" title="Price log">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h3.5l2.5-6 4 12 2.5-6H21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="btn__label">Price log</span>
+        </button>
+        <button class="btn btn--log" id="reportsBtn" type="button" aria-label="Daily reports" aria-controls="reportsSidebar" aria-expanded="false" title="Daily reports">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3h7l4 4v14H7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3v4h4M10 12h5M10 15.5h5M10 8.5h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="btn__label">Reports</span>
         </button>
         <button class="btn btn--icon" id="refreshBtn" type="button" aria-label="Refresh quotes" title="Refresh quotes">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -208,6 +212,42 @@
       <ol class="log__list" id="logList"></ol>
       <p class="log__empty" id="logEmpty">No price changes recorded yet. Quotes are checked every 30 seconds; entries appear here when a price moves.</p>
       <p class="log__foot">Newest first. Entries are recorded while this page is open.</p>
+    </aside>
+  </div>
+
+  <div class="log reports" id="reportsSidebar" hidden>
+    <div class="log__backdrop" data-reports-close></div>
+    <aside class="log__panel reports__panel" role="dialog" aria-modal="true" aria-labelledby="reportsTitle">
+      <header class="log__head">
+        <div>
+          <p class="log__eyebrow" id="reportsEyebrow">Daily archive</p>
+          <h2 id="reportsTitle">Price log reports</h2>
+        </div>
+        <button class="btn btn--icon" id="reportsClose" type="button" aria-label="Close reports">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="log__tools">
+        <p class="log__hint" id="reportsHint">Server-side recorder logs every price change while NSE is open. Daily PDF is saved after the 15:30 IST close.</p>
+        <button class="log__clear" id="reportsRefresh" type="button">Refresh</button>
+      </div>
+      <div class="reports__scroll">
+        <section class="reports__today" aria-label="Today's recording status">
+          <div class="reports__today-head">
+            <span class="status" id="reportsMarket" data-state="closed">
+              <span class="status__dot" aria-hidden="true"></span>
+              <span id="reportsMarketText">Checking…</span>
+            </span>
+            <span class="reports__today-date" id="reportsTodayDate"></span>
+          </div>
+          <p class="reports__today-line" id="reportsTodayLine" aria-live="polite">Checking the server recorder…</p>
+          <ul class="reports__counts" id="reportsCounts" hidden></ul>
+        </section>
+        <h3 class="reports__section" id="reportsListTitle">Saved reports</h3>
+        <ul class="reports__list" id="reportsList"></ul>
+        <p class="reports__empty" id="reportsEmpty" hidden>No PDF reports stored yet. The first one is created automatically after the next NSE close at 15:30 IST and will appear here.</p>
+      </div>
+      <p class="log__foot">Each PDF lists every recorded price change for HAL, BEL, BDL, MAZDOCK and COCHINSHIP with IST timestamps.</p>
     </aside>
   </div>
 
