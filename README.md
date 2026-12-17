@@ -2,7 +2,7 @@
 
 A stock dashboard for five of India's largest listed defence companies, with live NSE prices, intraday sparklines, session stats and relative-performance charts.
 
-![Status](https://img.shields.io/badge/data-Yahoo%20Finance-d9b969) ![Python](https://img.shields.io/badge/python-3.9%2B-5fd3a0) ![No build step](https://img.shields.io/badge/build-none-7fa8ff)
+![Data](https://img.shields.io/badge/data-Yahoo%20Finance-1f5fd1) ![Python](https://img.shields.io/badge/python-3.9%2B-0e8a6d) ![No build step](https://img.shields.io/badge/build-none-5f6775)
 
 ## Tracked companies
 
@@ -66,13 +66,15 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
 ## Features
 
 - **Live quotes** for all five stocks, refreshed every 30 seconds (pauses when the tab is hidden).
-- **Session board**: equal-weight sector move, market breadth, top gainer and loser.
-- **Company cards**: price, day change, volume, intraday sparkline, day-range marker and 52-week range.
-- **Detail view**: interactive 1D / 5D / 1M / 3M / 6M / 1Y charts with crosshair tooltips, previous close, day and 52-week ranges, volume and range position.
+- **Session summary**: equal-weight average move, advance/decline breadth, top gainer and loser.
+- **Watchlist table**: company, price, 1-day change, intraday sparkline, day range, 52-week range and volume; collapses to a compact list on mobile.
+- **Detail drawer**: interactive 1D / 5D / 1M / 3M / 6M / 1Y charts with crosshair tooltips, previous close, day and 52-week ranges, volume and range position, plus a short company profile and links to NSE and Yahoo Finance.
 - **Relative performance**: all five companies indexed to 100 over 1M / 3M / 6M / 1Y, with a multi-stock hover tooltip.
 - **Market clock**: IST time and NSE session status (pre-open, open, closed).
 - **Graceful offline mode**: if the feed is unavailable, the last generated snapshot is shown with a clear warning instead of stale data masquerading as live.
-- Responsive layout, keyboard-accessible controls, reduced-motion support, no tracking and no external fonts or frameworks.
+- **Light and dark themes**: light editorial default with a neutral charcoal dark mode that follows the operating system (`prefers-color-scheme`); charts use theme-tuned palettes.
+- **Typography**: self-hosted Inter variable font (SIL Open Font License) with tabular figures; no external requests, no third-party JavaScript.
+- Responsive layout, keyboard-accessible watchlist and drawer with focus trapping, reduced-motion support and no tracking.
 
 ## How it works
 
@@ -125,9 +127,10 @@ This writes the current data and timestamp into `assets/snapshot.js`. The UI lab
 .
 ├── index.html               # page shell
 ├── assets/
-│   ├── styles.css           # dark HUD visual system
-│   ├── app.js               # data loading, rendering, charts, modal
-│   └── snapshot.js          # generated offline fallback (do not edit)
+│   ├── styles.css           # light/dark design system
+│   ├── app.js               # data loading, watchlist, charts, detail drawer
+│   ├── snapshot.js          # generated offline fallback (do not edit)
+│   └── fonts/               # Inter variable font + OFL licence
 ├── server.py                # static server + Yahoo Finance proxy
 ├── start.bat                # Windows launcher
 ├── render.yaml              # Render Blueprint (one-click deploy)

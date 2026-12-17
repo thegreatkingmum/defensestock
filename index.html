@@ -3,209 +3,185 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#070a08">
-  <title>Defence Watch — India's Frontline Defence Stocks</title>
-  <meta name="description" content="Live NSE prices for India's five frontline listed defence companies — HAL, BEL, BDL, Mazagon Dock and Cochin Shipyard. Charts, day ranges and sector performance.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b100d'/%3E%3Cpath d='M32 8l18 7v16c0 12-8 20-18 25-10-5-18-13-18-25V15z' fill='none' stroke='%23d9b969' stroke-width='3'/%3E%3Cpath d='M23 30l9 9 12-14' fill='none' stroke='%2348d597' stroke-width='4'/%3E%3C/svg%3E">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0e11" media="(prefers-color-scheme: dark)">
+  <title>Defence Watch — Indian Defence Stocks on NSE</title>
+  <meta name="description" content="Live NSE prices, charts and relative performance for five Indian defence companies: HAL, Bharat Electronics, Bharat Dynamics, Mazagon Dock and Cochin Shipyard.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191d'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Inter,Arial,sans-serif' font-size='25' font-weight='700' fill='%23ffffff'%3EDW%3C/text%3E%3C/svg%3E">
+  <link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <div class="ticker" aria-hidden="true">
-    <div class="ticker__label">
-      <span class="ticker__live"></span> NSE
-    </div>
-    <div class="ticker__viewport">
-      <div class="ticker__track" id="tickerTrack">
-        <span class="ticker__placeholder">Awaiting market feed…</span>
-      </div>
-    </div>
-  </div>
+  <header class="topbar">
+    <div class="wrap topbar__inner">
+      <a class="brand" href="#main">
+        <span class="brand__mark" aria-hidden="true">DW</span>
+        <span class="brand__name">Defence Watch</span>
+      </a>
 
-  <header class="masthead">
-    <div class="wrap masthead__inner">
-      <div class="brand">
-        <svg class="brand__mark" viewBox="0 0 64 72" fill="none" aria-hidden="true">
-          <path d="M32 2.5 59 12v23.5C59 51 47.5 63.5 32 69.5 16.5 63.5 5 51 5 35.5V12L32 2.5Z" stroke="currentColor" stroke-width="1.6"/>
-          <path d="M32 9.5 52.5 17v18.5c0 12.4-8.7 22.4-20.5 27.8C20.2 57.9 11.5 47.9 11.5 35.5V17L32 9.5Z" stroke="currentColor" stroke-width=".8" opacity=".45"/>
-          <path d="M22 25.5 32 35l10-9.5M22 37l10 9.5 10-9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
-        </svg>
-        <div class="brand__text">
-          <p class="eyebrow">NSE · Defence &amp; Aerospace</p>
-          <h1>Defence<span>Watch</span></h1>
-          <p class="brand__sub">Five of India's largest listed defence companies, one board.</p>
-        </div>
-      </div>
-
-      <div class="masthead__side">
-        <div class="masthead__status">
-          <span class="feed-badge" id="feedBadge" data-state="loading" role="status">
-            <span class="feed-badge__dot"></span>
-            <span id="feedBadgeText">Connecting</span>
-          </span>
-          <span class="market-badge" id="marketBadge" data-state="closed">
-            <span class="market-badge__dot"></span>
-            <span id="marketBadgeText">NSE closed</span>
-          </span>
-        </div>
-        <div class="masthead__row">
-          <div class="clock">
-            <span class="clock__time" id="istClock">--:--:--</span>
-            <span class="clock__zone">IST</span>
-          </div>
-          <button class="btn btn--refresh" id="refreshBtn" type="button">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Refresh</span>
-          </button>
-        </div>
-        <p class="masthead__updated" id="updatedText">Fetching latest quotes…</p>
+      <div class="topbar__meta">
+        <span class="status" id="marketBadge" data-state="closed">
+          <span class="status__dot" aria-hidden="true"></span>
+          <span id="marketBadgeText">NSE closed</span>
+        </span>
+        <span class="status" id="feedBadge" data-state="loading" role="status">
+          <span class="status__dot" aria-hidden="true"></span>
+          <span id="feedBadgeText">Connecting</span>
+        </span>
+        <span class="clock"><span id="istClock">--:--:--</span> IST</span>
+        <button class="btn btn--icon" id="refreshBtn" type="button" aria-label="Refresh quotes" title="Refresh quotes">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
       </div>
     </div>
   </header>
 
-  <div class="notice" id="feedNotice" hidden>
+  <div class="notice" id="feedNotice" hidden role="status">
     <div class="wrap notice__inner">
-      <span class="notice__icon" aria-hidden="true">!</span>
       <p id="feedNoticeText"></p>
-      <button class="notice__retry" id="retryBtn" type="button">Retry now</button>
+      <button class="btn btn--text" id="retryBtn" type="button">Retry</button>
     </div>
   </div>
 
-  <main class="wrap" id="main">
-    <section class="summary" aria-label="Sector summary">
-      <article class="summary__tile">
-        <p class="summary__label">Sector move</p>
-        <p class="summary__value" id="sumAvg">—</p>
-        <p class="summary__sub" id="sumAvgSub">Equal-weight, 5 stocks</p>
-      </article>
-      <article class="summary__tile">
-        <p class="summary__label">Breadth</p>
-        <p class="summary__value summary__value--split" id="sumBreadth">—</p>
+  <main class="wrap page" id="main">
+    <header class="page-head">
+      <div>
+        <h1>Indian defence stocks</h1>
+        <p class="page-head__deck">Live NSE prices for five pure-play listed defence companies.</p>
+      </div>
+      <p class="page-head__updated" id="updatedText">Fetching latest quotes…</p>
+    </header>
+
+    <section class="metrics" aria-label="Session summary">
+      <div class="metric">
+        <p class="metric__label">Average change</p>
+        <p class="metric__value" id="sumAvg">—</p>
+        <p class="metric__sub" id="sumAvgSub">Equal weight · 5 stocks</p>
+      </div>
+      <div class="metric">
+        <p class="metric__label">Advancing / declining</p>
+        <p class="metric__value metric__value--split" id="sumBreadth">—</p>
         <div class="breadth" id="sumBreadthBar" aria-hidden="true">
           <span class="breadth__up"></span><span class="breadth__down"></span>
         </div>
-        <p class="summary__sub" id="sumBreadthSub">Advancing vs declining</p>
-      </article>
-      <article class="summary__tile">
-        <p class="summary__label">Top gainer</p>
-        <p class="summary__value summary__value--sm" id="sumGain">—</p>
-        <p class="summary__sub" id="sumGainSub">Today's leader</p>
-      </article>
-      <article class="summary__tile">
-        <p class="summary__label">Top loser</p>
-        <p class="summary__value summary__value--sm" id="sumLoss">—</p>
-        <p class="summary__sub" id="sumLossSub">Today's laggard</p>
-      </article>
+        <p class="metric__sub" id="sumBreadthSub">Advancing vs declining</p>
+      </div>
+      <div class="metric">
+        <p class="metric__label">Top gainer</p>
+        <p class="metric__value" id="sumGain">—</p>
+        <p class="metric__sub" id="sumGainSub">Today's leader</p>
+      </div>
+      <div class="metric">
+        <p class="metric__label">Top loser</p>
+        <p class="metric__value" id="sumLoss">—</p>
+        <p class="metric__sub" id="sumLossSub">Today's laggard</p>
+      </div>
     </section>
 
-    <section class="section" aria-labelledby="frontlineTitle">
+    <section class="section" aria-labelledby="watchlistTitle">
       <div class="section__head">
-        <div>
-          <p class="eyebrow"><span class="eyebrow__mark"></span>Frontline five</p>
-          <h2 id="frontlineTitle">The defence board</h2>
-        </div>
-        <p class="section__note">Tap a card for the full chart and session stats.</p>
+        <h2 id="watchlistTitle">Watchlist</h2>
+        <p class="section__note">NSE · INR · select a company for charts and session statistics</p>
       </div>
-      <div class="cards" id="cards"></div>
+      <div class="panel watchlist">
+        <div class="watchlist__head" aria-hidden="true">
+          <span>Company</span>
+          <span>Price</span>
+          <span>1D</span>
+          <span>Intraday</span>
+          <span>Day range</span>
+          <span>52-week range</span>
+          <span>Volume</span>
+        </div>
+        <div class="watchlist__rows" id="cards"></div>
+      </div>
     </section>
 
     <section class="section" aria-labelledby="compareTitle">
       <div class="section__head">
-        <div>
-          <p class="eyebrow"><span class="eyebrow__mark"></span>Relative performance</p>
-          <h2 id="compareTitle">Who is pulling ahead?</h2>
-        </div>
-        <div class="tabs" id="compareTabs" role="tablist" aria-label="Comparison period">
+        <h2 id="compareTitle">Relative performance</h2>
+        <div class="segmented" id="compareTabs" role="tablist" aria-label="Comparison period">
           <button type="button" role="tab" data-range="1mo" aria-selected="true">1M</button>
           <button type="button" role="tab" data-range="3mo" aria-selected="false">3M</button>
           <button type="button" role="tab" data-range="6mo" aria-selected="false">6M</button>
           <button type="button" role="tab" data-range="1y" aria-selected="false">1Y</button>
         </div>
       </div>
-      <div class="panel compare">
-        <div class="compare__chart chart" id="compareChart">
+      <div class="panel panel--chart">
+        <div class="chart compare__chart" id="compareChart">
           <div class="chart__empty">Loading performance data…</div>
         </div>
-        <div class="compare__legend" id="compareLegend"></div>
-        <p class="compare__hint" id="compareHint">Each line is indexed to 100 at the start of the period.</p>
-      </div>
-    </section>
-
-    <section class="facts" aria-label="About the data">
-      <div class="facts__item">
-        <p class="facts__label">Universe</p>
-        <p class="facts__text">Five pure-play listed defence PSUs: HAL, BEL, BDL, Mazagon Dock and Cochin Shipyard. Diversified groups such as L&amp;T are excluded.</p>
-      </div>
-      <div class="facts__item">
-        <p class="facts__label">Data</p>
-        <p class="facts__text">NSE prices via Yahoo Finance, refreshed every 30 seconds. Exchange quotes may be delayed up to 15 minutes.</p>
-      </div>
-      <div class="facts__item">
-        <p class="facts__label">Session</p>
-        <p class="facts__text">NSE trades 09:15–15:30 IST, Monday to Friday. The status light follows trading hours and does not account for exchange holidays.</p>
+        <div class="compare__foot">
+          <div class="legend" id="compareLegend"></div>
+          <p class="chart__hint" id="compareHint">Each line is indexed to 100 at the start of the period.</p>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="footer">
     <div class="wrap footer__inner">
-      <div class="footer__brand">
-        <span class="footer__mark" aria-hidden="true">DW</span>
-        <p>Defence Watch — an independent tracker for India's defence sector. Built for information only; not investment advice.</p>
+      <div class="footer__about">
+        <p class="footer__title">About the data</p>
+        <p>Universe: five pure-play listed defence PSUs — HAL, Bharat Electronics, Bharat Dynamics, Mazagon Dock Shipbuilders and Cochin Shipyard. Diversified groups such as L&amp;T are excluded. Prices are NSE quotes via Yahoo Finance, refreshed every 30 seconds and may be delayed up to 15 minutes. NSE trades 09:15–15:30 IST, Monday to Friday; the session indicator does not account for exchange holidays.</p>
+        <p>For information only — not investment advice. Sources: <a href="https://finance.yahoo.com/" target="_blank" rel="noopener noreferrer">Yahoo Finance</a> and <a href="https://www.nseindia.com/" target="_blank" rel="noopener noreferrer">NSE</a>.</p>
       </div>
-      <div class="footer__meta">
-        <p>Source: <a href="https://finance.yahoo.com/" target="_blank" rel="noopener noreferrer">Yahoo Finance</a> · <a href="https://www.nseindia.com/" target="_blank" rel="noopener noreferrer">NSE</a></p>
-        <p id="footerUpdated">—</p>
-      </div>
+      <p class="footer__updated" id="footerUpdated">—</p>
     </div>
   </footer>
 
-  <div class="modal" id="modal" hidden>
-    <div class="modal__backdrop" data-close></div>
-    <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <button class="modal__close" id="modalClose" type="button" aria-label="Close chart">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-
-      <div class="modal__top">
-        <div class="modal__identity">
-          <p class="eyebrow" id="modalMeta">—</p>
+  <div class="drawer" id="modal" hidden>
+    <div class="drawer__backdrop" data-close></div>
+    <aside class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <header class="drawer__head">
+        <div>
+          <p class="drawer__meta" id="modalMeta">—</p>
           <h2 id="modalTitle">—</h2>
-          <p class="modal__desc" id="modalDesc"></p>
-          <p class="modal__focus" id="modalFocus"></p>
         </div>
-        <div class="modal__price">
-          <div class="modal__price-row">
-            <span class="modal__value" id="modalPrice">—</span>
-            <span class="chip" id="modalChip">—</span>
+        <button class="btn btn--icon" id="modalClose" type="button" aria-label="Close details">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+
+      <div class="drawer__body">
+        <div class="drawer__quote">
+          <div class="drawer__price-row">
+            <span class="drawer__price" id="modalPrice">—</span>
+            <span class="change change--flat" id="modalChip">—</span>
           </div>
-          <p class="modal__updated" id="modalUpdated">—</p>
+          <p class="drawer__updated" id="modalUpdated">—</p>
         </div>
-      </div>
 
-      <div class="modal__tabs" id="rangeTabs" role="tablist" aria-label="Chart range">
-        <button type="button" role="tab" data-range="1d" aria-selected="true">1D</button>
-        <button type="button" role="tab" data-range="5d" aria-selected="false">5D</button>
-        <button type="button" role="tab" data-range="1mo" aria-selected="false">1M</button>
-        <button type="button" role="tab" data-range="3mo" aria-selected="false">3M</button>
-        <button type="button" role="tab" data-range="6mo" aria-selected="false">6M</button>
-        <button type="button" role="tab" data-range="1y" aria-selected="false">1Y</button>
-      </div>
+        <div class="segmented segmented--full" id="rangeTabs" role="tablist" aria-label="Chart range">
+          <button type="button" role="tab" data-range="1d" aria-selected="true">1D</button>
+          <button type="button" role="tab" data-range="5d" aria-selected="false">5D</button>
+          <button type="button" role="tab" data-range="1mo" aria-selected="false">1M</button>
+          <button type="button" role="tab" data-range="3mo" aria-selected="false">3M</button>
+          <button type="button" role="tab" data-range="6mo" aria-selected="false">6M</button>
+          <button type="button" role="tab" data-range="1y" aria-selected="false">1Y</button>
+        </div>
 
-      <div class="chart chart--modal" id="modalChart">
-        <div class="chart__empty">Loading chart…</div>
-      </div>
+        <div class="chart chart--detail" id="modalChart">
+          <div class="chart__empty">Loading chart…</div>
+        </div>
 
-      <div class="modal__stats" id="modalStats"></div>
+        <div class="stats" id="modalStats"></div>
 
-      <div class="modal__links">
-        <a id="modalNse" href="#" target="_blank" rel="noopener noreferrer">NSE quote <span aria-hidden="true">↗</span></a>
-        <a id="modalYahoo" href="#" target="_blank" rel="noopener noreferrer">Yahoo Finance <span aria-hidden="true">↗</span></a>
-        <span class="modal__source">Prices may be delayed. Not investment advice.</span>
+        <div class="drawer__about">
+          <p class="drawer__desc" id="modalDesc"></p>
+          <div class="tags" id="modalFocus"></div>
+        </div>
+
+        <div class="drawer__links">
+          <a id="modalNse" href="#" target="_blank" rel="noopener noreferrer">NSE quote <span aria-hidden="true">↗</span></a>
+          <a id="modalYahoo" href="#" target="_blank" rel="noopener noreferrer">Yahoo Finance <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="drawer__disclaimer">Prices may be delayed. For information only; not investment advice.</p>
       </div>
-    </div>
+    </aside>
   </div>
 
   <noscript>

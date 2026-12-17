@@ -17,8 +17,7 @@
       name: "Hindustan Aeronautics",
       shortName: "HAL",
       sector: "Aerospace",
-      accent: "#e2b25a",
-      accentSoft: "rgba(226, 178, 90, 0.13)",
+      colorIndex: 0,
       desc: "India's largest aerospace PSU, building fighter aircraft, helicopters and aero engines, and sustaining the air force fleet through overhaul and MRO.",
       focus: ["Tejas Mk1A", "Dhruv & Prachand", "Engines & MRO"],
     },
@@ -28,8 +27,7 @@
       name: "Bharat Electronics",
       shortName: "BEL",
       sector: "Defence electronics",
-      accent: "#5fd3a0",
-      accentSoft: "rgba(95, 211, 160, 0.12)",
+      colorIndex: 1,
       desc: "India's defence electronics house, supplying radars, missile electronics, communication networks and electronic warfare systems to the armed forces.",
       focus: ["Radars & EW", "Missile electronics", "C4I networks"],
     },
@@ -39,8 +37,7 @@
       name: "Bharat Dynamics",
       shortName: "BDL",
       sector: "Guided weapons",
-      accent: "#7fa8ff",
-      accentSoft: "rgba(127, 168, 255, 0.12)",
+      colorIndex: 2,
       desc: "A guided-weapons specialist producing missiles, torpedoes and countermeasure systems, with a growing line of export orders.",
       focus: ["Akash & Astra", "Torpedoes", "Exports"],
     },
@@ -50,8 +47,7 @@
       name: "Mazagon Dock",
       shortName: "Mazagon Dock",
       sector: "Shipbuilding",
-      accent: "#c99bf5",
-      accentSoft: "rgba(201, 155, 245, 0.12)",
+      colorIndex: 3,
       desc: "Mumbai-based warship and submarine builder, delivering destroyers, stealth frigates and Scorpene-class submarines to the Indian Navy.",
       focus: ["Scorpene subs", "P-17A frigates", "Destroyers"],
     },
@@ -61,14 +57,29 @@
       name: "Cochin Shipyard",
       shortName: "Cochin Shipyard",
       sector: "Shipbuilding",
-      accent: "#ff9466",
-      accentSoft: "rgba(255, 148, 102, 0.12)",
+      colorIndex: 4,
       desc: "Kochi-based shipbuilder and repair yard that built India's aircraft carrier INS Vikrant and services naval and commercial fleets.",
       focus: ["INS Vikrant", "ASW vessels", "Ship repair"],
     },
   ];
 
   const COMPANY_BY_SYMBOL = new Map(COMPANIES.map((c) => [c.symbol, c]));
+
+  // Chart line colours, tuned separately for the light and dark themes.
+  const CHART_PALETTES = {
+    light: ["#1f5fd1", "#0e8a6d", "#b86a0b", "#7048c9", "#c23a5c"],
+    dark: ["#6b9bf2", "#34b892", "#e0a33e", "#a583ec", "#e56b88"],
+  };
+  const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+  function chartPalette() {
+    return darkQuery && darkQuery.matches ? CHART_PALETTES.dark : CHART_PALETTES.light;
+  }
+
+  function chartColor(selected) {
+    return chartPalette()[selected.colorIndex % 5];
+  }
+
   const RANGE_LABELS = { "1d": "1D", "5d": "5D", "1mo": "1M", "3mo": "3M", "6mo": "6M", "1y": "1Y" };
   const REFRESH_MS = 30000;
   const IST = "Asia/Kolkata";
@@ -89,10 +100,9 @@
   };
 
   const els = {};
-  const cardEls = {};
+  const rowEls = {};
   let compareToken = 0;
   let chartUid = 0;
-  let sparkUid = 0;
   let activeApiBase = "http://127.0.0.1:8000";
 
   /* ------------------------------------------------------------------------
@@ -126,10 +136,6 @@
     return (v > 0 ? "+" : "") + nf2.format(v) + "%";
   }
 
-  function fmtPctAbs(value) {
-    return value == null || !isFinite(value) ? "—" : Math.abs(value).toFixed(2) + "%";
-  }
-
   function fmtVol(value) {
     if (value == null || !isFinite(value)) return "—";
     if (value >= 1e7) return (value / 1e7).toFixed(2).replace(/\.?0+$/, "") + " Cr";
@@ -146,15 +152,6 @@
   function signClass(value) {
     if (value == null || !isFinite(value) || Math.abs(value) < 0.005) return "flat";
     return value > 0 ? "up" : "down";
-  }
-
-  function chipClass(value) {
-    return "chip--" + signClass(value);
-  }
-
-  function arrowFor(value) {
-    if (value == null || !isFinite(value) || Math.abs(value) < 0.005) return "•";
-    return value > 0 ? "▲" : "▼";
   }
 
   function timeAgo(ms) {
@@ -225,7 +222,7 @@
 
   function cacheEls() {
     const ids = [
-      "tickerTrack", "feedBadge", "feedBadgeText", "marketBadge", "marketBadgeText",
+      "feedBadge", "feedBadgeText", "marketBadge", "marketBadgeText",
       "istClock", "refreshBtn", "updatedText", "feedNotice", "feedNoticeText", "retryBtn",
       "sumAvg", "sumAvgSub", "sumBreadth", "sumBreadthBar", "sumBreadthSub",
       "sumGain", "sumGainSub", "sumLoss", "sumLossSub",
@@ -238,59 +235,52 @@
   }
 
   /* ------------------------------------------------------------------------
-     Cards
+     Watchlist
      ------------------------------------------------------------------------ */
 
-  function buildCards() {
+  function buildWatchlist() {
     const fragment = document.createDocumentFragment();
 
-    COMPANIES.forEach((company, index) => {
-      const card = document.createElement("article");
-      card.className = "card";
-      card.dataset.symbol = company.symbol;
-      card.dataset.pending = "true";
-      card.style.setProperty("--accent", company.accent);
-      card.style.setProperty("--accent-soft", company.accentSoft);
-      card.style.animationDelay = `${index * 55}ms`;
-      card.setAttribute("aria-busy", "true");
+    COMPANIES.forEach((company) => {
+      const row = document.createElement("article");
+      row.className = "row";
+      row.dataset.symbol = company.symbol;
+      row.dataset.pending = "true";
+      row.setAttribute("aria-busy", "true");
 
-      card.innerHTML = `
-        <div class="card__top">
-          <span class="card__rank">0${index + 1}</span>
-          <div class="card__id">
-            <h3 class="card__name"></h3>
-            <p class="card__code">${company.code} · NSE</p>
-          </div>
-          <span class="card__tag">${company.sector}</span>
-        </div>
-        <div class="card__price-row">
-          <span class="card__price">—</span>
-          <span class="chip chip--flat">• —</span>
-        </div>
-        <div class="card__sub"><span class="card__chg">Awaiting feed</span><span class="card__vol">Vol —</span></div>
-        <div class="card__spark is-pending"></div>
-        <div class="card__range">
-          <div class="card__range-labels"><span class="card__low">—</span><span>Day range</span><span class="card__high">—</span></div>
-          <div class="card__track"><span class="card__fill"></span><span class="card__marker"></span></div>
-        </div>
-        <div class="card__foot">
-          <span class="card__w52">52W <b>—</b></span>
-          <button class="card__cta" type="button">Full chart
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      row.innerHTML = `
+        <div class="row__company">
+          <button class="row__open" type="button">
+            <span class="row__name"></span>
+            <span class="row__meta">
+              <span class="row__code">${company.code}</span>
+              <span class="row__sector">${company.sector}</span>
+            </span>
           </button>
-        </div>`;
+        </div>
+        <div class="cell cell--price"><span class="row__price">—</span></div>
+        <div class="cell cell--change">
+          <span class="change change--flat">—</span>
+          <span class="row__abs">—</span>
+        </div>
+        <div class="cell cell--spark"><span class="spark-wrap"></span></div>
+        <div class="cell cell--range">
+          <span class="range"><span class="row__day-low">—</span><span class="range__sep">–</span><span class="row__day-high">—</span></span>
+        </div>
+        <div class="cell cell--w52"><span class="row__w52">—</span></div>
+        <div class="cell cell--vol"><span class="row__vol">—</span></div>`;
 
-      card.querySelector(".card__name").textContent = company.name;
+      row.querySelector(".row__name").textContent = company.name;
 
       const open = () => openModal(company.symbol);
-      card.addEventListener("click", open);
-      card.querySelector(".card__cta").addEventListener("click", (event) => {
+      row.addEventListener("click", open);
+      row.querySelector(".row__open").addEventListener("click", (event) => {
         event.stopPropagation();
         open();
       });
 
-      cardEls[company.symbol] = card;
-      fragment.appendChild(card);
+      rowEls[company.symbol] = row;
+      fragment.appendChild(row);
     });
 
     els.cards.appendChild(fragment);
@@ -299,8 +289,8 @@
   function updateCards({ flash = false } = {}) {
     COMPANIES.forEach((company) => {
       const quote = state.quotes[company.symbol];
-      const card = cardEls[company.symbol];
-      if (!card || !quote || !quote.meta) return;
+      const row = rowEls[company.symbol];
+      if (!row || !quote || !quote.meta) return;
 
       const meta = quote.meta;
       const points = quote.series?.["1d"] || [];
@@ -311,9 +301,10 @@
       const previous = meta.previousClose;
       const change = meta.change ?? (previous ? price - previous : null);
       const pct = meta.changePct ?? (change != null && previous ? (change / previous) * 100 : null);
+      const tone = signClass(pct);
 
-      const priceEl = card.querySelector(".card__price");
-      const lastPrice = card.dataset.lastPrice ? Number(card.dataset.lastPrice) : null;
+      const priceEl = row.querySelector(".row__price");
+      const lastPrice = row.dataset.lastPrice ? Number(row.dataset.lastPrice) : null;
       priceEl.textContent = fmtPrice(price);
 
       if (flash && lastPrice != null && Math.abs(price - lastPrice) > 0.001 && !document.hidden) {
@@ -322,57 +313,23 @@
         priceEl.classList.add(price > lastPrice ? "is-flash-up" : "is-flash-down");
         window.setTimeout(() => priceEl.classList.remove("is-flash-up", "is-flash-down"), 1200);
       }
-      card.dataset.lastPrice = String(price);
-      card.dataset.pending = "false";
-      card.setAttribute("aria-busy", "false");
+      row.dataset.lastPrice = String(price);
+      row.dataset.pending = "false";
+      row.setAttribute("aria-busy", "false");
 
-      const chip = card.querySelector(".chip");
-      chip.className = "chip " + chipClass(pct);
-      chip.textContent = `${arrowFor(pct)} ${fmtPctAbs(pct)}`;
+      const changeEl = row.querySelector(".change");
+      changeEl.className = `change change--${tone}`;
+      changeEl.textContent = fmtPct(pct);
+      row.querySelector(".row__abs").textContent = fmtChange(change);
 
-      card.querySelector(".card__chg").textContent = `${fmtChange(change)} today`;
-      card.querySelector(".card__vol").textContent = `Vol ${fmtVol(meta.volume)}`;
+      const spark = row.querySelector(".spark-wrap");
+      spark.className = `spark-wrap ${tone}`;
+      spark.innerHTML = sparklineSvg(points);
 
-      const spark = card.querySelector(".card__spark");
-      spark.classList.remove("is-pending");
-      spark.innerHTML = sparklineSvg(points, pct);
-
-      const low = meta.dayLow;
-      const high = meta.dayHigh;
-      const position = low != null && high != null && high > low ? clamp(((price - low) / (high - low)) * 100, 0, 100) : 50;
-      card.querySelector(".card__low").textContent = fmtPrice(low);
-      card.querySelector(".card__high").textContent = fmtPrice(high);
-      card.querySelector(".card__fill").style.width = `${position}%`;
-      card.querySelector(".card__marker").style.left = `${position}%`;
-
-      card.querySelector(".card__w52 b").textContent = fmt52(meta.fiftyTwoWeekLow, meta.fiftyTwoWeekHigh);
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-     Ticker
-     ------------------------------------------------------------------------ */
-
-  function buildTicker() {
-    const items = COMPANIES.map(
-      (company) => `
-        <span class="tick" data-symbol="${company.symbol}">
-          <span class="tick__sym">${company.code}</span>
-          <span class="tick__price">—</span>
-          <span class="tick__chg">—</span>
-        </span>`
-    ).join("");
-    els.tickerTrack.innerHTML = items + items;
-  }
-
-  function updateTicker() {
-    els.tickerTrack.querySelectorAll(".tick").forEach((tick) => {
-      const quote = state.quotes[tick.dataset.symbol];
-      if (!quote || !quote.meta) return;
-      tick.querySelector(".tick__price").textContent = fmtPrice(quote.meta.price);
-      const change = tick.querySelector(".tick__chg");
-      change.textContent = fmtPct(quote.meta.changePct);
-      change.className = "tick__chg " + signClass(quote.meta.changePct);
+      row.querySelector(".row__day-low").textContent = fmtPrice(meta.dayLow);
+      row.querySelector(".row__day-high").textContent = fmtPrice(meta.dayHigh);
+      row.querySelector(".row__w52").textContent = fmt52(meta.fiftyTwoWeekLow, meta.fiftyTwoWeekHigh);
+      row.querySelector(".row__vol").textContent = fmtVol(meta.volume);
     });
   }
 
@@ -496,7 +453,6 @@
 
   function renderAll({ flash = false } = {}) {
     updateCards({ flash });
-    updateTicker();
     updateSummary();
     updateUpdatedText();
   }
@@ -748,9 +704,10 @@
         if (!base) continue;
         const last = points[points.length - 1][1];
         built.push({
+          symbol: company.symbol,
           code: company.code,
           name: company.shortName,
-          color: company.accent,
+          color: chartColor(company),
           points: points.map(([timestamp, value]) => [timestamp, (value / base) * 100]),
           raw: points,
           base,
@@ -801,13 +758,13 @@
      Sparklines
      ------------------------------------------------------------------------ */
 
-  function sparklineSvg(points, changePct) {
+  function sparklineSvg(points) {
     const clean = (points || []).filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
     if (clean.length < 2) return "";
 
-    const width = 300;
-    const height = 62;
-    const padding = 5;
+    const width = 120;
+    const height = 36;
+    const padding = 3;
     const values = clean.map((point) => point[1]);
     let min = Math.min(...values);
     let max = Math.max(...values);
@@ -818,24 +775,14 @@
 
     const x = (index) => (index / (clean.length - 1)) * width;
     const y = (value) => padding + (1 - (value - min) / (max - min)) * (height - padding * 2);
-    const color = signClass(changePct) === "down" ? "#ff6b6b" : signClass(changePct) === "up" ? "#4bd69a" : "#9aa894";
 
     let line = "";
     clean.forEach((point, index) => {
       line += `${index ? "L" : "M"}${x(index).toFixed(2)},${y(point[1]).toFixed(2)}`;
     });
-    const area = `${line}L${width},${height}L0,${height}Z`;
-    const gradientId = `spark-${++sparkUid}`;
 
     return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="${color}" stop-opacity="0.2"/>
-          <stop offset="1" stop-color="${color}" stop-opacity="0"/>
-        </linearGradient>
-      </defs>
-      <path d="${area}" fill="url(#${gradientId})"/>
-      <path d="${line}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      <path d="${line}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
     </svg>`;
   }
 
@@ -859,7 +806,7 @@
       return;
     }
 
-    const pad = { top: 16, right: width < 520 ? 48 : 58, bottom: 24, left: 10 };
+    const pad = { top: 14, right: width < 520 ? 48 : 58, bottom: 26, left: 6 };
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
     if (plotW < 10 || plotH < 10) return;
@@ -907,13 +854,6 @@
     clip.appendChild(svgNode("rect", { x: pad.left, y: pad.top - 2, width: plotW, height: plotH + 4 }));
     defs.appendChild(clip);
 
-    const gradientId = `area-${chartUid}`;
-    if (config.showArea && series.length === 1) {
-      const gradient = svgNode("linearGradient", { id: gradientId, x1: "0", y1: "0", x2: "0", y2: "1" });
-      gradient.appendChild(svgNode("stop", { offset: "0%", "stop-color": series[0].color, "stop-opacity": "0.26" }));
-      gradient.appendChild(svgNode("stop", { offset: "100%", "stop-color": series[0].color, "stop-opacity": "0" }));
-      defs.appendChild(gradient);
-    }
     svg.appendChild(defs);
 
     const ticks = niceTicks(yMin, yMax, 6);
@@ -926,13 +866,12 @@
           x2: width - pad.right,
           y1: lineY,
           y2: lineY,
-          stroke: "rgba(203,218,192,0.075)",
-          "stroke-dasharray": "2 4",
+          class: "chart__grid",
         })
       );
       const label = svgNode("text", {
         x: width - pad.right + 8,
-        y: lineY + 3,
+        y: lineY + 3.5,
         class: "chart__axis",
         "text-anchor": "start",
       });
@@ -944,26 +883,13 @@
     [0, 0.5, 1].forEach((fraction, index) => {
       const label = svgNode("text", {
         x: pad.left + plotW * fraction,
-        y: height - 6,
+        y: height - 7,
         class: "chart__axis",
         "text-anchor": index === 0 ? "start" : index === 2 ? "end" : "middle",
       });
       label.textContent = xFormat(tMin + (tMax - tMin) * fraction);
       svg.appendChild(label);
     });
-
-    if (config.showArea && series.length === 1) {
-      const points = series[0].points;
-      let path = "";
-      points.forEach(([timestamp, value], index) => {
-        path += `${index ? "L" : "M"}${x(timestamp).toFixed(2)},${y(value).toFixed(2)}`;
-      });
-      path += `L${x(points[points.length - 1][0]).toFixed(2)},${plotBottom.toFixed(2)}`;
-      path += `L${x(points[0][0]).toFixed(2)},${plotBottom.toFixed(2)}Z`;
-      svg.appendChild(
-        svgNode("path", { d: path, fill: `url(#${gradientId})`, "clip-path": `url(#${clipId})` })
-      );
-    }
 
     for (const entry of series) {
       let path = "";
@@ -975,7 +901,7 @@
           d: path,
           fill: "none",
           stroke: entry.color,
-          "stroke-width": "1.8",
+          "stroke-width": "2",
           "stroke-linejoin": "round",
           "stroke-linecap": "round",
           "clip-path": `url(#${clipId})`,
@@ -983,21 +909,18 @@
       );
 
       const last = entry.points[entry.points.length - 1];
-      svg.appendChild(svgNode("circle", { cx: x(last[0]), cy: y(last[1]), r: 5.5, fill: entry.color, opacity: "0.15" }));
-      svg.appendChild(svgNode("circle", { cx: x(last[0]), cy: y(last[1]), r: 2.4, fill: entry.color }));
+      svg.appendChild(svgNode("circle", { cx: x(last[0]), cy: y(last[1]), r: 2.8, fill: entry.color, class: "chart__dot" }));
     }
 
     const hover = svgNode("g", { opacity: "0" });
     const guide = svgNode("line", {
       y1: pad.top,
       y2: plotBottom,
-      stroke: "rgba(203,218,192,0.4)",
-      "stroke-width": "1",
-      "stroke-dasharray": "3 3",
+      class: "chart__guide",
     });
     hover.appendChild(guide);
     const hoverDots = series.map((entry) => {
-      const dot = svgNode("circle", { r: 3, fill: entry.color, stroke: "#0a100c", "stroke-width": "1.5" });
+      const dot = svgNode("circle", { r: 3.2, fill: entry.color, class: "chart__dot" });
       hover.appendChild(dot);
       return dot;
     });
@@ -1102,12 +1025,8 @@
         const firstValue = series[0].points[0][1];
         const pct = firstValue && rows[0]?.price != null ? (rows[0].price / firstValue - 1) * 100 : null;
         const change = document.createElement("p");
-        change.className = "tip__row";
-        const changeValue = document.createElement("span");
-        changeValue.className = "tip__pct " + signClass(pct);
-        changeValue.style.marginLeft = "auto";
-        changeValue.textContent = fmtPct(pct);
-        change.appendChild(changeValue);
+        change.className = "tip__change " + signClass(pct);
+        change.textContent = fmtPct(pct);
 
         tip.append(value, change);
       }
@@ -1149,7 +1068,6 @@
       })),
       range: state.compareRange,
       tooltipMode: "multi",
-      showArea: false,
       axisFormatter: (value) => nf0.format(value),
       ariaLabel: "Relative performance of the five defence companies",
     });
@@ -1197,7 +1115,7 @@
     els.modalFocus.innerHTML = "";
     for (const focus of selected.focus) {
       const chip = document.createElement("span");
-      chip.className = "focus-chip";
+      chip.className = "tag";
       chip.textContent = focus;
       els.modalFocus.appendChild(chip);
     }
@@ -1223,15 +1141,15 @@
 
     if (!meta) {
       els.modalPrice.textContent = "—";
-      els.modalChip.className = "chip chip--flat";
-      els.modalChip.textContent = "• —";
+      els.modalChip.className = "change change--flat";
+      els.modalChip.textContent = "—";
       els.modalUpdated.textContent = "Awaiting quote";
       return;
     }
 
     els.modalPrice.textContent = fmtPrice(meta.price);
-    els.modalChip.className = "chip " + chipClass(meta.changePct);
-    els.modalChip.textContent = `${arrowFor(meta.changePct)} ${fmtPctAbs(meta.changePct)}`;
+    els.modalChip.className = "change change--" + signClass(meta.changePct);
+    els.modalChip.textContent = fmtPct(meta.changePct);
 
     let stamp = "Latest available session";
     if (meta.marketTime) {
@@ -1285,10 +1203,9 @@
 
   function drawModalChart(points, selected, range) {
     renderChart(els.modalChart, {
-      series: [{ code: selected.code, color: selected.accent, points }],
+      series: [{ code: selected.code, color: chartColor(selected), points }],
       range,
       tooltipMode: "single",
-      showArea: true,
       axisFormatter: axisPrice,
       ariaLabel: `${selected.name} price chart, ${RANGE_LABELS[range]} range`,
     });
@@ -1427,12 +1344,32 @@
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && Date.now() - state.lastAttemptAt >= REFRESH_MS) loadLive();
     });
+
+    // Redraw chart lines with the palette that matches the active theme.
+    if (darkQuery) {
+      const onThemeChange = () => {
+        if (state.compareSeries.length) {
+          for (const series of state.compareSeries) {
+            const selected = company(series.symbol);
+            if (selected) series.color = chartColor(selected);
+          }
+          drawCompare();
+          renderCompareLegend();
+        }
+        if (state.activeSymbol) {
+          const activeCompany = company(state.activeSymbol);
+          const entry = currentSeries(state.activeSymbol, state.activeRange);
+          if (activeCompany && entry) drawModalChart(entry.points, activeCompany, state.activeRange);
+        }
+      };
+      if (typeof darkQuery.addEventListener === "function") darkQuery.addEventListener("change", onThemeChange);
+      else if (typeof darkQuery.addListener === "function") darkQuery.addListener(onThemeChange);
+    }
   }
 
   function init() {
     cacheEls();
-    buildCards();
-    buildTicker();
+    buildWatchlist();
     bindEvents();
 
     els.istClock.textContent = clockFmt.format(new Date());
