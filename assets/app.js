@@ -129,7 +129,7 @@
     modalNewsExpanded: false,
   };
 
-  const CRAFT_INTRO_MS = 1900;
+  const CRAFT_INTRO_MS = 2000;
   const CRAFT_SHOWCASE = {
     "HAL.NS": {
       kind: "hal",

@@ -2229,7 +2229,7 @@ a:hover {
    -------------------------------------------------------------------------- */
 
 .craft-intro {
-  --craft-duration: 1900ms;
+  --craft-duration: 2000ms;
   position: fixed;
   inset: 0;
   z-index: 90;
@@ -2300,7 +2300,7 @@ a:hover {
     transparent 100%
   );
   background-size: 100% 260%;
-  animation: craft-scan 1.9s ease-in-out both;
+  animation: craft-scan 2s ease-in-out both;
 }
 
 .craft-intro__corner {
