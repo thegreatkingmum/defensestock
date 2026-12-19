@@ -103,6 +103,9 @@
     snapshotAt: null,
     loading: false,
     modalReturnFocus: null,
+    craftTimer: 0,
+    craftToken: 0,
+    craftPendingSymbol: null,
     log: [], // newest first: { t, symbol, code, price, prev }
     logFilter: "all",
     logReturnFocus: null,
@@ -126,8 +129,271 @@
     modalNewsExpanded: false,
   };
 
+  const CRAFT_INTRO_MS = 1900;
+  const CRAFT_SHOWCASE = {
+    "HAL.NS": {
+      kind: "hal",
+      product: "LCA Tejas Mk1A",
+      subtitle: "Light Combat Aircraft",
+      code: "01 / 05",
+      svg: `
+        <svg class="craft-svg craft-svg--hal" viewBox="0 0 420 170" fill="none" aria-hidden="true">
+          <g class="craft-streams">
+            <line x1="20" y1="30" x2="132" y2="30" class="craft-stream" />
+            <line x1="270" y1="42" x2="392" y2="42" class="craft-stream craft-stream--b" />
+            <line x1="40" y1="138" x2="170" y2="138" class="craft-stream craft-stream--c" />
+            <line x1="250" y1="128" x2="398" y2="128" class="craft-stream craft-stream--b" />
+            <line x1="12" y1="85" x2="84" y2="85" class="craft-stream" />
+            <line x1="348" y1="85" x2="412" y2="85" class="craft-stream craft-stream--c" />
+          </g>
+          <g class="craft-jet-body">
+            <g class="craft-ab">
+              <path d="M116 85 L68 77 L78 85 L68 93 Z" class="craft-flame-outer" />
+              <path d="M116 85 L84 80 L90 85 L84 90 Z" class="craft-flame-core" />
+              <polygon points="94,85 101,82 108,85 101,88" class="craft-diamond" />
+              <polygon points="78,85 83,83 88,85 83,87" class="craft-diamond craft-diamond--b" />
+            </g>
+            <!-- Compound-delta wing rails & fuselage (Tejas Mk1A dorsal blueprint) -->
+            <path d="M332 85 L302 81 L262 74 L240 73 L194 49 L144 22 L126 22 L134 62 L130 74 L118 76 L116 85 L118 94 L130 96 L134 108 L126 148 L144 148 L194 121 L240 97 L262 96 L302 89 Z" class="craft-hull" />
+            <!-- Wingtip missile rails -->
+            <line x1="120" y1="22" x2="156" y2="22" class="craft-line-strong" />
+            <line x1="120" y1="148" x2="156" y2="148" class="craft-line-strong" />
+            <!-- Intakes, elevon seams & fuselage panel lines -->
+            <path d="M250 74 C244 69 236 69 228 73 L228 77 L250 77 Z" class="craft-detail" />
+            <path d="M250 96 C244 101 236 101 228 97 L228 93 L250 93 Z" class="craft-detail" />
+            <line x1="138" y1="30" x2="146" y2="75" class="craft-detail-line" />
+            <line x1="138" y1="140" x2="146" y2="95" class="craft-detail-line" />
+            <line x1="164" y1="42" x2="164" y2="128" class="craft-detail-line craft-detail-line--faint" />
+            <line x1="128" y1="68" x2="188" y2="68" class="craft-detail-line craft-detail-line--faint" />
+            <line x1="128" y1="102" x2="188" y2="102" class="craft-detail-line craft-detail-line--faint" />
+            <!-- Bubble canopy & dorsal spine / vertical tailfin edge -->
+            <path d="M286 85 C276 79 258 79 246 85 C258 91 276 91 286 85 Z" class="craft-accent-fill" />
+            <line x1="244" y1="85" x2="118" y2="85" class="craft-line-strong" />
+            <line x1="332" y1="85" x2="348" y2="85" class="craft-detail-line" />
+          </g>
+        </svg>`,
+    },
+    "BEL.NS": {
+      kind: "bel",
+      product: "Rohini 3D Surveillance Radar",
+      subtitle: "Air Defence Radar Array",
+      code: "02 / 05",
+      svg: `
+        <svg class="craft-svg craft-svg--bel" viewBox="0 0 420 170" fill="none" aria-hidden="true">
+          <!-- Ground horizon -->
+          <line x1="24" y1="138" x2="396" y2="138" class="craft-horizon" />
+          <!-- Expanding EM radar wave arcs -->
+          <g class="craft-waves">
+            <path d="M226 30 A56 56 0 0 1 246 96" class="craft-wave craft-wave--1" />
+            <path d="M254 18 A88 88 0 0 1 278 112" class="craft-wave craft-wave--2" />
+            <path d="M284 8 A122 122 0 0 1 312 124" class="craft-wave craft-wave--3" />
+          </g>
+          <!-- Sweeping radar beam cone -->
+          <g class="craft-radar-cone">
+            <path d="M188 66 L360 22 L364 108 Z" class="craft-beam" />
+          </g>
+          <!-- Target acquisition blip -->
+          <g class="craft-target">
+            <circle cx="322" cy="54" r="10" class="craft-target-ring" />
+            <circle cx="322" cy="54" r="3.2" class="craft-accent-dot" />
+            <line x1="322" y1="39" x2="322" y2="45" class="craft-detail-line" />
+            <line x1="322" y1="63" x2="322" y2="69" class="craft-detail-line" />
+            <line x1="307" y1="54" x2="313" y2="54" class="craft-detail-line" />
+            <line x1="331" y1="54" x2="337" y2="54" class="craft-detail-line" />
+          </g>
+          <!-- Mobile radar carrier & pedestal -->
+          <g class="craft-radar-rig">
+            <!-- Stabilizers -->
+            <line x1="108" y1="128" x2="100" y2="138" class="craft-line-strong" />
+            <line x1="208" y1="128" x2="216" y2="138" class="craft-line-strong" />
+            <!-- Carrier chassis & armored cab -->
+            <path d="M106 126 L106 106 L124 106 L132 114 L144 114 L144 126 Z" class="craft-hull" />
+            <rect x="144" y="114" width="66" height="12" rx="1.5" class="craft-hull" />
+            <line x1="112" y1="112" x2="122" y2="112" class="craft-detail-line" />
+            <!-- Wheels -->
+            <circle cx="122" cy="131" r="6.5" class="craft-wheel" />
+            <circle cx="158" cy="131" r="6.5" class="craft-wheel" />
+            <circle cx="196" cy="131" r="6.5" class="craft-wheel" />
+            <!-- Azimuth pedestal tower -->
+            <path d="M162 114 L168 88 L186 88 L192 114 Z" class="craft-hull" />
+            <line x1="168" y1="100" x2="186" y2="100" class="craft-detail-line" />
+            <!-- Tilted planar phased-array antenna dish + IFF bar -->
+            <g class="craft-dish-head">
+              <path d="M170 40 L204 34 L214 82 L180 88 Z" class="craft-hull" />
+              <line x1="176" y1="52" x2="206" y2="46" class="craft-detail-line" />
+              <line x1="179" y1="64" x2="209" y2="58" class="craft-detail-line" />
+              <line x1="182" y1="76" x2="212" y2="70" class="craft-detail-line" />
+              <line x1="187" y1="37" x2="197" y2="85" class="craft-detail-line" />
+              <!-- IFF array bar -->
+              <path d="M166 28 L198 22 L200 28 L168 34 Z" class="craft-accent-fill" />
+              <line x1="183" y1="31" x2="185" y2="38" class="craft-line-strong" />
+              <!-- Backstay struts -->
+              <line x1="162" y1="68" x2="174" y2="62" class="craft-line-strong" />
+              <line x1="162" y1="68" x2="177" y2="88" class="craft-line-strong" />
+            </g>
+          </g>
+        </svg>`,
+    },
+    "BDL.NS": {
+      kind: "bdl",
+      product: "Akash SAM Missile",
+      subtitle: "Surface-to-Air Guided Missile",
+      code: "03 / 05",
+      svg: `
+        <svg class="craft-svg craft-svg--bdl" viewBox="0 0 420 170" fill="none" aria-hidden="true">
+          <!-- Intercept trajectory arc -->
+          <path d="M38 148 Q194 98 358 34" class="craft-traj" />
+          <!-- Target intercept reticle -->
+          <g class="craft-target craft-target--bdl">
+            <circle cx="358" cy="34" r="11" class="craft-target-ring" />
+            <circle cx="358" cy="34" r="3" class="craft-accent-dot" />
+            <line x1="358" y1="18" x2="358" y2="25" class="craft-detail-line" />
+            <line x1="358" y1="43" x2="358" y2="50" class="craft-detail-line" />
+            <line x1="342" y1="34" x2="349" y2="34" class="craft-detail-line" />
+            <line x1="367" y1="34" x2="374" y2="34" class="craft-detail-line" />
+          </g>
+          <!-- Akash SAM missile group -->
+          <g class="craft-missile-wrap" transform="translate(204 90) rotate(-22)">
+            <g class="craft-missile-body">
+              <!-- Booster plume & contrail -->
+              <path d="M-94 0 L-198 -10 L-176 0 L-198 10 Z" class="craft-smoke" />
+              <path d="M-94 0 L-144 -8 L-132 0 L-144 8 Z" class="craft-flame-outer" />
+              <path d="M-94 0 L-124 -4.5 L-118 0 L-124 4.5 Z" class="craft-flame-core" />
+              <!-- Aft cruciform steering tail fins -->
+              <polygon points="-58,-8 -84,-26 -90,-26 -88,-8" class="craft-hull" />
+              <polygon points="-58,8 -84,26 -90,26 -88,8" class="craft-hull" />
+              <!-- Iconic mid-body swept delta wings -->
+              <polygon points="34,-8 -2,-35 -12,-35 -10,-8" class="craft-hull" />
+              <polygon points="34,8 -2,35 -12,35 -10,8" class="craft-hull" />
+              <!-- Twin ramjet side air intakes (Akash hallmark) -->
+              <path d="M44,-8 L36,-14 L-32,-14 L-44,-8 Z" class="craft-detail" />
+              <path d="M44,8 L36,14 L-32,14 L-44,8 Z" class="craft-detail" />
+              <!-- Main cylindrical fuselage & ogive nosecone -->
+              <path d="M-94,-8 L60,-8 Q84,-7 102,0 Q84,7 60,8 L-94,8 Z" class="craft-hull" />
+              <!-- Nose seeker cone accent & stage bands -->
+              <path d="M72,-6.2 Q88,-4.5 102,0 Q88,4.5 72,6.2 Z" class="craft-accent-fill" />
+              <line x1="48" y1="-8" x2="48" y2="8" class="craft-detail-line" />
+              <line x1="-18" y1="-8" x2="-18" y2="8" class="craft-detail-line" />
+              <line x1="-54" y1="-8" x2="-54" y2="8" class="craft-detail-line" />
+              <line x1="-90" y1="0" x2="64" y2="0" class="craft-detail-line craft-detail-line--faint" />
+            </g>
+          </g>
+        </svg>`,
+    },
+    "MAZDOCK.NS": {
+      kind: "mazdock",
+      product: "Visakhapatnam-class Destroyer",
+      subtitle: "INS Visakhapatnam",
+      code: "04 / 05",
+      svg: `
+        <svg class="craft-svg craft-svg--mazdock" viewBox="0 0 420 170" fill="none" aria-hidden="true">
+          <!-- MF-STAR mast radar pulses -->
+          <g class="craft-mast-pulses">
+            <path d="M192 26 A20 20 0 0 1 226 26" class="craft-wave craft-wave--1" />
+            <path d="M178 16 A38 38 0 0 1 240 16" class="craft-wave craft-wave--2" />
+          </g>
+          <!-- Keel sonar ping arcs -->
+          <g class="craft-sonar">
+            <path d="M168 126 A56 26 0 0 0 256 126" class="craft-sonar-ring" />
+            <path d="M138 134 A88 34 0 0 0 286 134" class="craft-sonar-ring craft-sonar-ring--2" />
+          </g>
+          <!-- Visakhapatnam-class Stealth Destroyer (Project 15B) -->
+          <g class="craft-ship-body">
+            <!-- Stealth hull & flared raked bow -->
+            <path d="M48 118 L52 98 L104 98 L112 84 L152 84 L160 76 L246 76 L256 85 L278 85 L288 92 L370 96 L354 118 Z" class="craft-hull" />
+            <!-- Hangar & helideck recess aft -->
+            <rect x="96" y="88" width="22" height="10" class="craft-detail" />
+            <line x1="52" y1="98" x2="96" y2="98" class="craft-line-strong" />
+            <!-- Foredeck 76mm stealth gun turret -->
+            <path d="M300 93 L304 86 L316 86 L320 93 Z" class="craft-hull" />
+            <line x1="316" y1="88" x2="334" y2="85" class="craft-line-strong" />
+            <!-- VLS deck cell housing -->
+            <rect x="262" y="81" width="22" height="4" class="craft-accent-fill" />
+            <!-- Angled stealth bridge windows -->
+            <line x1="230" y1="82" x2="246" y2="82" class="craft-accent-line" />
+            <line x1="226" y1="86" x2="248" y2="86" class="craft-detail-line" />
+            <!-- Integrated main stealth mast (MF-STAR radar tower) -->
+            <path d="M192 76 L200 38 L220 38 L228 76 Z" class="craft-hull" />
+            <polygon points="205,46 215,46 218,56 202,56" class="craft-accent-fill" />
+            <line x1="210" y1="38" x2="210" y2="25" class="craft-line-strong" />
+            <circle cx="210" cy="24" r="2.2" class="craft-accent-dot" />
+            <!-- Twin slanted exhaust stacks -->
+            <path d="M156 76 L160 62 L176 62 L180 76 Z" class="craft-hull" />
+            <path d="M134 84 L138 68 L150 68 L154 84 Z" class="craft-hull" />
+            <!-- Aft secondary radar mast -->
+            <line x1="120" y1="84" x2="120" y2="56" class="craft-line-strong" />
+            <line x1="112" y1="62" x2="128" y2="62" class="craft-line-strong" />
+            <!-- Hull stealth knuckle crease -->
+            <line x1="56" y1="106" x2="360" y2="104" class="craft-detail-line craft-detail-line--faint" />
+          </g>
+          <!-- Animated ocean waterline & bow wake -->
+          <g class="craft-waves-sea">
+            <line x1="16" y1="118" x2="404" y2="118" class="craft-horizon craft-horizon--strong" />
+            <line x1="24" y1="125" x2="164" y2="125" class="craft-wake" />
+            <line x1="196" y1="125" x2="380" y2="125" class="craft-wake craft-wake--b" />
+            <line x1="58" y1="132" x2="256" y2="132" class="craft-wake craft-wake--b" />
+          </g>
+        </svg>`,
+    },
+    "COCHINSHIP.NS": {
+      kind: "cochinship",
+      product: "INS Vikrant (IAC-1)",
+      subtitle: "Indigenous Aircraft Carrier",
+      code: "05 / 05",
+      svg: `
+        <svg class="craft-svg craft-svg--cochinship" viewBox="0 0 420 170" fill="none" aria-hidden="true">
+          <!-- Launching carrier jet arcing off the ski-jump bow -->
+          <g class="craft-carrier-jet">
+            <path d="M294 84 Q332 76 376 42" class="craft-traj" />
+            <g transform="translate(294 84)">
+              <g class="craft-deck-jet">
+                <path d="M-26 0 L-4 -3.5 L6 0 L-4 3.5 Z" class="craft-flame-core" />
+                <path d="M12 0 L2 -2.2 L-6 -7 L-9 -7 L-6 -1.5 L-11 -1.5 L-11 1.5 L-6 1.5 L-9 7 L-6 7 L2 2.2 Z" class="craft-accent-fill" />
+              </g>
+            </g>
+          </g>
+          <!-- INS Vikrant Aircraft Carrier hull & ski-jump bow -->
+          <g class="craft-ship-body">
+            <!-- Massive hull + signature 14° upturned STOBAR ski-jump ramp -->
+            <path d="M40 118 L34 102 L44 96 L278 96 Q324 94 374 74 L370 84 L356 102 L344 118 Z" class="craft-hull" />
+            <!-- Starboard island superstructure & dual radar masts -->
+            <path d="M162 96 L166 74 L214 74 L220 96 Z" class="craft-hull" />
+            <rect x="174" y="62" width="32" height="12" class="craft-hull" />
+            <line x1="184" y1="67" x2="202" y2="67" class="craft-accent-line" />
+            <path d="M180 62 L182 40 L188 40 L190 62 Z" class="craft-hull" />
+            <line x1="176" y1="45" x2="194" y2="45" class="craft-line-strong" />
+            <line x1="202" y1="62" x2="202" y2="44" class="craft-line-strong" />
+            <line x1="196" y1="48" x2="208" y2="48" class="craft-line-strong" />
+            <!-- Flight deck markings & aircraft elevator line -->
+            <line x1="48" y1="96" x2="278" y2="96" class="craft-line-strong" />
+            <path d="M278 96 Q324 94 374 74" class="craft-accent-line" />
+            <line x1="56" y1="106" x2="348" y2="106" class="craft-detail-line craft-detail-line--faint" />
+            <rect x="112" y="101" width="24" height="6" class="craft-detail" />
+            <rect x="234" y="101" width="22" height="6" class="craft-detail" />
+          </g>
+          <!-- Animated ocean waterline & bow wake -->
+          <g class="craft-waves-sea">
+            <line x1="14" y1="118" x2="406" y2="118" class="craft-horizon craft-horizon--strong" />
+            <line x1="26" y1="125" x2="188" y2="125" class="craft-wake" />
+            <line x1="210" y1="125" x2="386" y2="125" class="craft-wake craft-wake--b" />
+            <line x1="72" y1="132" x2="300" y2="132" class="craft-wake craft-wake--b" />
+          </g>
+        </svg>`,
+    },
+  };
+  const reducedMotionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const RADAR_PERIOD_S = 5.6;
+  const RADAR_LAYOUT = [
+    { symbol: "HAL.NS", label: "HAL", angle: 38, radius: 34, side: "left" },
+    { symbol: "BEL.NS", label: "BEL", angle: 118, radius: 24, side: "left" },
+    { symbol: "BDL.NS", label: "BDL", angle: 196, radius: 35, side: "right" },
+    { symbol: "MAZDOCK.NS", label: "MZD", angle: 262, radius: 29, side: "right" },
+    { symbol: "COCHINSHIP.NS", label: "CSL", angle: 320, radius: 36, side: "right" },
+  ];
+
   const els = {};
   const rowEls = {};
+  const radarEls = {};
   let compareToken = 0;
   let chartUid = 0;
   let activeApiBase = "http://127.0.0.1:8000";
@@ -255,10 +521,12 @@
       "istClock", "refreshBtn", "updatedText", "feedNotice", "feedNoticeText", "retryBtn",
       "sumAvg", "sumAvgSub", "sumBreadth", "sumBreadthBar", "sumBreadthSub",
       "sumGain", "sumGainSub", "sumLoss", "sumLossSub",
+      "radarContacts", "radarStatus",
       "cards", "compareTabs", "compareChart", "compareLegend", "compareHint", "footerUpdated",
       "modal", "modalClose", "modalTitle", "modalMeta", "modalDesc", "modalFocus",
       "modalPrice", "modalChip", "modalUpdated", "rangeTabs", "modalChart", "modalStats",
       "modalNse", "modalYahoo",
+      "craftIntro", "craftIntroMeta", "craftIntroStatus", "craftIntroStage", "craftIntroCompany", "craftIntroProduct", "craftIntroBar",
       "modalNewsMeta", "modalNewsList", "modalNewsEmpty", "modalNewsMore",
       "newsFilters", "newsRefreshBtn", "newsList", "newsEmpty", "newsFoot", "newsMeta", "newsMoreBtn",
       "logBtn", "logSidebar", "logClose", "logEyebrow", "logClear", "logFilters", "logList", "logEmpty",
@@ -1223,9 +1491,95 @@
      Rendering
      ------------------------------------------------------------------------ */
 
+  /* ------------------------------------------------------------------------
+     Live tactical radar
+     ------------------------------------------------------------------------ */
+
+  function buildRadar() {
+    if (!els.radarContacts) return;
+    const fragment = document.createDocumentFragment();
+
+    for (const slot of RADAR_LAYOUT) {
+      const selected = company(slot.symbol);
+      if (!selected) continue;
+
+      const rad = (slot.angle * Math.PI) / 180;
+      const x = 50 + slot.radius * Math.sin(rad);
+      const y = 50 - slot.radius * Math.cos(rad);
+      const delay = (slot.angle / 360 - 1) * RADAR_PERIOD_S;
+
+      const blip = document.createElement("button");
+      blip.type = "button";
+      blip.className = "radar__blip";
+      blip.dataset.symbol = slot.symbol;
+      blip.dataset.tone = "flat";
+      blip.dataset.labelSide = slot.side;
+      blip.style.left = `${x.toFixed(2)}%`;
+      blip.style.top = `${y.toFixed(2)}%`;
+      blip.style.setProperty("--ping-delay", `${delay.toFixed(2)}s`);
+      blip.setAttribute("aria-label", `${selected.name} — open details`);
+
+      const ping = document.createElement("span");
+      ping.className = "radar__blip-ping";
+      ping.setAttribute("aria-hidden", "true");
+
+      const dot = document.createElement("span");
+      dot.className = "radar__blip-dot";
+      dot.setAttribute("aria-hidden", "true");
+
+      const code = document.createElement("span");
+      code.className = "radar__blip-code";
+      code.setAttribute("aria-hidden", "true");
+      code.textContent = slot.label;
+
+      const tip = document.createElement("span");
+      tip.className = "radar__blip-tip";
+      tip.textContent = `${selected.code} —`;
+
+      blip.append(ping, dot, code, tip);
+      blip.addEventListener("click", () => openModal(slot.symbol));
+
+      radarEls[slot.symbol] = { blip, tip, selected };
+      fragment.appendChild(blip);
+    }
+
+    els.radarContacts.appendChild(fragment);
+  }
+
+  function updateRadar() {
+    if (!els.radarContacts) return;
+    let up = 0;
+    let down = 0;
+    let seen = 0;
+
+    for (const slot of RADAR_LAYOUT) {
+      const ref = radarEls[slot.symbol];
+      if (!ref) continue;
+      const meta = state.quotes[slot.symbol]?.meta;
+      const pct = meta?.changePct;
+      const tone = signClass(pct);
+
+      ref.blip.dataset.tone = tone;
+      if (pct != null && isFinite(pct)) {
+        seen += 1;
+        if (tone === "up") up += 1;
+        else if (tone === "down") down += 1;
+      }
+
+      const pctText = pct != null && isFinite(pct) ? fmtPct(pct) : "—";
+      ref.tip.textContent = `${ref.selected.code} ${pctText}`;
+      ref.blip.setAttribute("aria-label", `${ref.selected.name} (${pctText}) — open details`);
+    }
+
+    if (els.radarStatus) {
+      els.radarStatus.textContent = seen ? `TAC-RADAR · ${up} UP / ${down} DN` : "TAC-RADAR · 5 TRACKS";
+    }
+  }
+
   function renderAll({ flash = false } = {}) {
     updateCards({ flash });
     updateSummary();
+    updateRadar();
     updateUpdatedText();
   }
 
@@ -1879,10 +2233,81 @@
     const selected = company(symbol);
     if (!selected) return;
 
+    const active = document.activeElement;
+    state.modalReturnFocus = active && active !== document.body ? active : null;
+
+    // Pre-populate drawer content & fetch chart while the flagship intro plays.
+    populateModal(symbol);
+
+    const showcase = CRAFT_SHOWCASE[symbol];
+    const skipMotion = reducedMotionQuery && reducedMotionQuery.matches;
+    if (!showcase || skipMotion || !els.craftIntro) {
+      showModalNow(symbol);
+      return;
+    }
+
+    const token = ++state.craftToken;
+    state.craftPendingSymbol = symbol;
+    window.clearTimeout(state.craftTimer);
+
+    els.craftIntro.dataset.craft = showcase.kind;
+    els.craftIntro.style.setProperty("--craft-duration", `${CRAFT_INTRO_MS}ms`);
+    els.craftIntroMeta.textContent = `${selected.code} · NSE · ${selected.sector.toUpperCase()}`;
+    els.craftIntroStatus.textContent = `DOSSIER ${showcase.code}`;
+    els.craftIntroCompany.textContent = selected.name;
+    els.craftIntroProduct.textContent = `${showcase.product} · ${showcase.subtitle}`;
+    els.craftIntroStage.innerHTML = showcase.svg;
+
+    // Restart CSS animations cleanly on repeated opens.
+    els.craftIntro.classList.remove("is-leaving");
+    els.craftIntro.hidden = false;
+    document.body.classList.add("modal-open");
+    els.craftIntroBar.style.animation = "none";
+    void els.craftIntro.offsetWidth;
+    els.craftIntroBar.style.animation = "";
+    els.craftIntro.focus({ preventScroll: true });
+
+    state.craftTimer = window.setTimeout(() => {
+      if (token !== state.craftToken) return;
+      finishCraftIntro();
+    }, CRAFT_INTRO_MS);
+  }
+
+  function finishCraftIntro() {
+    const symbol = state.craftPendingSymbol;
+    if (!symbol) return;
+    const token = ++state.craftToken;
+    window.clearTimeout(state.craftTimer);
+    els.craftIntro.classList.add("is-leaving");
+    window.setTimeout(() => {
+      if (token !== state.craftToken) return;
+      els.craftIntro.hidden = true;
+      els.craftIntro.classList.remove("is-leaving");
+      state.craftPendingSymbol = null;
+      showModalNow(symbol);
+    }, 170);
+  }
+
+  function cancelCraftIntro() {
+    state.craftToken += 1;
+    window.clearTimeout(state.craftTimer);
+    const focus = state.modalReturnFocus;
+    state.craftPendingSymbol = null;
+    state.activeSymbol = null;
+    state.modalReturnFocus = null;
+    els.craftIntro.hidden = true;
+    els.craftIntro.classList.remove("is-leaving");
+    if (els.modal.hidden) document.body.classList.remove("modal-open");
+    if (focus && focus.isConnected && typeof focus.focus === "function") focus.focus({ preventScroll: true });
+  }
+
+  function populateModal(symbol) {
+    const selected = company(symbol);
+    if (!selected) return;
+
     state.activeSymbol = symbol;
     state.activeRange = "1d";
     state.modalNewsExpanded = false;
-    state.modalReturnFocus = document.activeElement;
 
     els.modalMeta.textContent = `${selected.code} · NSE · ${selected.sector}`;
     els.modalTitle.textContent = selected.name;
@@ -1903,12 +2328,17 @@
       button.setAttribute("aria-selected", String(button.dataset.range === "1d"));
     }
 
-    els.modal.hidden = false;
-    document.body.classList.add("modal-open");
     updateModalQuote();
-    setModalRange("1d");
     renderModalNews();
     if (!state.newsArticles.length && !state.newsLoading) loadNews();
+  }
+
+  function showModalNow(symbol) {
+    if (!company(symbol)) return;
+    if (state.activeSymbol !== symbol) populateModal(symbol);
+    els.modal.hidden = false;
+    document.body.classList.add("modal-open");
+    setModalRange("1d");
     els.modalClose.focus({ preventScroll: true });
   }
 
@@ -2109,6 +2539,9 @@
 
     els.modalClose.addEventListener("click", closeModal);
     els.modal.querySelectorAll("[data-close]").forEach((node) => node.addEventListener("click", closeModal));
+    if (els.craftIntro) {
+      els.craftIntro.addEventListener("click", finishCraftIntro);
+    }
 
     els.logBtn.addEventListener("click", () => {
       if (els.logSidebar.hidden) openLog();
@@ -2188,6 +2621,22 @@
     });
 
     document.addEventListener("keydown", (event) => {
+      if (els.craftIntro && !els.craftIntro.hidden) {
+        if (event.key === "Escape") {
+          cancelCraftIntro();
+          return;
+        }
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          finishCraftIntro();
+          return;
+        }
+        if (event.key === "Tab") {
+          event.preventDefault();
+          els.craftIntro.focus({ preventScroll: true });
+        }
+        return;
+      }
       if (!els.reportsSidebar.hidden) {
         if (event.key === "Escape") {
           closeReports();
@@ -2242,6 +2691,7 @@
     cacheEls();
     state.log = loadLog();
     buildWatchlist();
+    buildRadar();
     buildLogFilters();
     buildNewsFilters();
     renderLog();

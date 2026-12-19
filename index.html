@@ -16,6 +16,7 @@
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="topbar">
+    <div class="topbar__scan" aria-hidden="true"></div>
     <div class="wrap topbar__inner">
       <a class="brand" href="#main" aria-label="DW Defence Watch">
         <span class="brand__mark" aria-hidden="true">DW</span>
@@ -56,11 +57,58 @@
 
   <main class="wrap page" id="main">
     <header class="page-head">
-      <div>
+      <div class="page-head__sky" aria-hidden="true">
+        <div class="page-head__grid"></div>
+        <div class="flight-lane flight-lane--primary">
+          <span class="flight-lane__track"></span>
+          <div class="flight-jet">
+            <span class="flight-jet__trail"></span>
+            <svg viewBox="0 0 36 24" fill="none" aria-hidden="true">
+              <path d="M35 12L25.5 10.6L21.5 9.2L19.5 10.3L12.5 9.2L6.5 2.2L4.2 2.4L7.2 9.8L2.8 9.2L1 6.2L0.1 6.5L1.2 12L0.1 17.5L1 17.8L2.8 14.8L7.2 14.2L4.2 21.6L6.5 21.8L12.5 14.8L19.5 13.7L21.5 14.8L25.5 13.4L35 12Z" fill="currentColor"/>
+            </svg>
+          </div>
+        </div>
+        <div class="flight-lane flight-lane--secondary">
+          <span class="flight-lane__track"></span>
+          <div class="flight-jet flight-jet--escort">
+            <span class="flight-jet__trail"></span>
+            <svg viewBox="0 0 36 24" fill="none" aria-hidden="true">
+              <path d="M35 12L25.5 10.6L21.5 9.2L19.5 10.3L12.5 9.2L6.5 2.2L4.2 2.4L7.2 9.8L2.8 9.2L1 6.2L0.1 6.5L1.2 12L0.1 17.5L1 17.8L2.8 14.8L7.2 14.2L4.2 21.6L6.5 21.8L12.5 14.8L19.5 13.7L21.5 14.8L25.5 13.4L35 12Z" fill="currentColor"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="page-head__copy">
         <h1>Indian defence stocks</h1>
         <p class="page-head__deck">Live NSE prices for five pure-play listed defence companies.</p>
+        <p class="page-head__updated" id="updatedText">Fetching latest quotes…</p>
       </div>
-      <p class="page-head__updated" id="updatedText">Fetching latest quotes…</p>
+
+      <div class="radar-wrap">
+        <div class="radar" id="radarScope" role="group" aria-label="Live defence tracking radar for five companies">
+          <div class="radar__ring radar__ring--outer" aria-hidden="true"></div>
+          <div class="radar__ring radar__ring--mid" aria-hidden="true"></div>
+          <div class="radar__ring radar__ring--inner" aria-hidden="true"></div>
+          <div class="radar__crosshair radar__crosshair--h" aria-hidden="true"></div>
+          <div class="radar__crosshair radar__crosshair--v" aria-hidden="true"></div>
+          <span class="radar__cardinal radar__cardinal--n" aria-hidden="true">N</span>
+          <span class="radar__cardinal radar__cardinal--e" aria-hidden="true">E</span>
+          <span class="radar__cardinal radar__cardinal--s" aria-hidden="true">S</span>
+          <span class="radar__cardinal radar__cardinal--w" aria-hidden="true">W</span>
+          <div class="radar__ticks" aria-hidden="true"></div>
+          <div class="radar__sweep" aria-hidden="true">
+            <span class="radar__beam"></span>
+            <span class="radar__lead"></span>
+          </div>
+          <div class="radar__contacts" id="radarContacts"></div>
+          <div class="radar__hub" aria-hidden="true"></div>
+        </div>
+        <p class="radar__caption" aria-hidden="true">
+          <span class="radar__live-dot"></span>
+          <span id="radarStatus">TAC-RADAR · 5 TRACKS</span>
+        </p>
+      </div>
     </header>
 
     <section class="metrics" aria-label="Session summary">
@@ -160,6 +208,40 @@
       <p class="footer__updated" id="footerUpdated">—</p>
     </div>
   </footer>
+
+  <div class="craft-intro" id="craftIntro" hidden role="dialog" aria-modal="true" aria-labelledby="craftIntroProduct" tabindex="-1">
+    <div class="craft-intro__backdrop" aria-hidden="true"></div>
+    <div class="craft-intro__card">
+      <div class="craft-intro__grid" aria-hidden="true"></div>
+      <div class="craft-intro__scan" aria-hidden="true"></div>
+      <span class="craft-intro__corner craft-intro__corner--tl" aria-hidden="true"></span>
+      <span class="craft-intro__corner craft-intro__corner--tr" aria-hidden="true"></span>
+      <span class="craft-intro__corner craft-intro__corner--bl" aria-hidden="true"></span>
+      <span class="craft-intro__corner craft-intro__corner--br" aria-hidden="true"></span>
+
+      <div class="craft-intro__top">
+        <span class="craft-intro__meta" id="craftIntroMeta">—</span>
+        <span class="craft-intro__status">
+          <span class="craft-intro__dot" aria-hidden="true"></span>
+          <span id="craftIntroStatus">OPENING BRIEF</span>
+        </span>
+      </div>
+
+      <div class="craft-intro__stage" id="craftIntroStage" aria-hidden="true"></div>
+
+      <div class="craft-intro__foot">
+        <div class="craft-intro__titles">
+          <p class="craft-intro__company" id="craftIntroCompany">—</p>
+          <p class="craft-intro__product" id="craftIntroProduct">—</p>
+        </div>
+        <span class="craft-intro__skip">Click to skip</span>
+      </div>
+
+      <div class="craft-intro__progress" aria-hidden="true">
+        <span class="craft-intro__bar" id="craftIntroBar"></span>
+      </div>
+    </div>
+  </div>
 
   <div class="drawer" id="modal" hidden>
     <div class="drawer__backdrop" data-close></div>
