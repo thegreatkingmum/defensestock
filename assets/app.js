@@ -82,6 +82,10 @@
 
   const RANGE_LABELS = { "1d": "1D", "5d": "5D", "1mo": "1M", "3mo": "3M", "6mo": "6M", "1y": "1Y" };
   const REFRESH_MS = 30000;
+  const NEWS_REFRESH_MS = 10 * 60 * 1000;
+  const NEWS_PREVIEW_ALL = 10;
+  const NEWS_PREVIEW_COMPANY = 6;
+  const NEWS_DRAWER_PREVIEW = 4;
   const IST = "Asia/Kolkata";
   const LOG_KEY = "defence-watch:price-log:v1";
   const LOG_LIMIT = 500;
@@ -109,6 +113,17 @@
     reportsToken: 0,
     reportsReturnFocus: null,
     reportsTimer: 0,
+    newsArticles: [], // newest-first articles from /api/news
+    newsSource: "",
+    newsFetchedAt: null,
+    newsAttemptAt: 0,
+    newsStale: false,
+    newsFilter: "all",
+    newsExpanded: false,
+    newsLoading: false,
+    newsError: null,
+    newsToken: 0,
+    modalNewsExpanded: false,
   };
 
   const els = {};
@@ -244,6 +259,8 @@
       "modal", "modalClose", "modalTitle", "modalMeta", "modalDesc", "modalFocus",
       "modalPrice", "modalChip", "modalUpdated", "rangeTabs", "modalChart", "modalStats",
       "modalNse", "modalYahoo",
+      "modalNewsMeta", "modalNewsList", "modalNewsEmpty", "modalNewsMore",
+      "newsFilters", "newsRefreshBtn", "newsList", "newsEmpty", "newsFoot", "newsMeta", "newsMoreBtn",
       "logBtn", "logSidebar", "logClose", "logEyebrow", "logClear", "logFilters", "logList", "logEmpty",
       "reportsBtn", "reportsSidebar", "reportsClose", "reportsRefresh", "reportsHint", "reportsEyebrow",
       "reportsMarket", "reportsMarketText", "reportsTodayDate", "reportsTodayLine", "reportsCounts",
@@ -791,6 +808,303 @@
   }
 
   /* ------------------------------------------------------------------------
+     Recent company news
+     ------------------------------------------------------------------------ */
+
+  function safeNewsUrl(raw) {
+    if (typeof raw !== "string") return null;
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function newsDate(article) {
+    if (article.publishedTs && Number.isFinite(article.publishedTs)) return new Date(article.publishedTs);
+    if (article.publishedAt) {
+      const date = new Date(article.publishedAt);
+      if (!isNaN(date.getTime())) return date;
+    }
+    return null;
+  }
+
+  function newsTimeLabel(article) {
+    const date = newsDate(article);
+    if (!date) return "";
+    const diffSec = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
+    if (diffSec < 60) return "just now";
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d ago`;
+    return dateShortFmt.format(date);
+  }
+
+  function newsStampTitle(article) {
+    const date = newsDate(article);
+    return date ? `${dateFmt.format(date)}, ${timeFmt.format(date)} IST` : "";
+  }
+
+  function buildNewsFilters() {
+    const filters = [{ key: "all", label: "All" }].concat(
+      COMPANIES.map((company) => ({ key: company.symbol, label: company.code }))
+    );
+    const fragment = document.createDocumentFragment();
+    for (const filter of filters) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "news__filter";
+      button.dataset.filter = filter.key;
+      button.textContent = filter.label;
+      button.setAttribute("aria-pressed", String(state.newsFilter === filter.key));
+      fragment.appendChild(button);
+    }
+    els.newsFilters.appendChild(fragment);
+  }
+
+  async function apiNews(force = false) {
+    const path = force ? "/api/news?refresh=1" : "/api/news";
+    let lastError = new Error("News API unreachable");
+    for (const base of apiBases()) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 14000);
+      try {
+        const response = await fetch(base + path, { cache: "no-store", signal: controller.signal });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || data.ok === false) {
+          throw new Error((data && data.error) || `News API returned ${response.status}`);
+        }
+        activeApiBase = base;
+        return data;
+      } catch (error) {
+        lastError = error.name === "AbortError" ? new Error("News API timed out") : error;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+    throw lastError;
+  }
+
+  async function loadNews({ force = false } = {}) {
+    const token = ++state.newsToken;
+    state.newsLoading = true;
+    state.newsAttemptAt = Date.now();
+    els.newsRefreshBtn.classList.add("is-loading");
+    els.newsRefreshBtn.disabled = true;
+    renderNews();
+    renderModalNews();
+
+    try {
+      const data = await apiNews(force);
+      if (token !== state.newsToken) return;
+      state.newsArticles = Array.isArray(data.articles)
+        ? data.articles.filter((article) => article && safeNewsUrl(article.url) && article.title)
+        : [];
+      state.newsSource = data.source || "Google News";
+      const parsed = Date.parse(data.dataTime || data.fetchedAt);
+      state.newsFetchedAt = Number.isFinite(parsed) ? parsed : Date.now();
+      state.newsStale = Boolean(data.stale);
+      state.newsError = null;
+    } catch (error) {
+      if (token !== state.newsToken) return;
+      state.newsError = error.message || "News unavailable";
+      console.warn("News feed error:", error);
+    } finally {
+      if (token === state.newsToken) {
+        state.newsLoading = false;
+        els.newsRefreshBtn.classList.remove("is-loading");
+        els.newsRefreshBtn.disabled = false;
+        renderNews();
+        renderModalNews();
+      }
+    }
+  }
+
+  function renderNews() {
+    const filter = state.newsFilter;
+    const all = state.newsArticles;
+    const filtered = filter === "all" ? all : all.filter((article) => article.symbol === filter);
+    const previewLimit = filter === "all" ? NEWS_PREVIEW_ALL : NEWS_PREVIEW_COMPANY;
+    const visible = state.newsExpanded ? filtered : filtered.slice(0, previewLimit);
+
+    els.newsList.innerHTML = "";
+
+    if (!visible.length) {
+      els.newsList.hidden = true;
+      els.newsFoot.hidden = true;
+      els.newsEmpty.hidden = false;
+      if (state.newsLoading && !all.length) {
+        els.newsEmpty.textContent = "Loading latest company news…";
+      } else if (state.newsError && !all.length) {
+        els.newsEmpty.textContent =
+          "Could not load recent news. Make sure server.py is running and reachable, then press Refresh.";
+      } else if (all.length) {
+        const selected = company(filter);
+        els.newsEmpty.textContent = `No recent headlines found for ${selected ? selected.name : "this company"}.`;
+      } else {
+        els.newsEmpty.textContent = "No recent headlines available right now.";
+      }
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const article of visible) {
+      const href = safeNewsUrl(article.url);
+      if (!href) continue;
+
+      const item = document.createElement("li");
+      item.className = "news__item";
+
+      const link = document.createElement("a");
+      link.className = "news__link";
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+
+      const main = document.createElement("div");
+      main.className = "news__main";
+
+      const metaRow = document.createElement("div");
+      metaRow.className = "news__meta-row";
+
+      const code = document.createElement("span");
+      code.className = "news__code";
+      code.textContent = article.code || company(article.symbol)?.code || "";
+
+      const source = document.createElement("span");
+      source.className = "news__source";
+      source.textContent = article.source || "News";
+
+      metaRow.append(code, source);
+
+      const when = newsTimeLabel(article);
+      if (when) {
+        const time = document.createElement("time");
+        time.className = "news__time";
+        const date = newsDate(article);
+        if (date) time.dateTime = date.toISOString();
+        time.title = newsStampTitle(article);
+        time.textContent = when;
+        metaRow.appendChild(time);
+      }
+
+      const headline = document.createElement("p");
+      headline.className = "news__headline";
+      headline.textContent = article.title;
+
+      main.append(metaRow, headline);
+
+      const arrow = document.createElement("span");
+      arrow.className = "news__arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "↗";
+
+      link.append(main, arrow);
+      item.appendChild(link);
+      fragment.appendChild(item);
+    }
+
+    els.newsList.appendChild(fragment);
+    els.newsList.hidden = false;
+    els.newsEmpty.hidden = true;
+    els.newsFoot.hidden = false;
+
+    const parts = [];
+    if (state.newsSource) parts.push(`Via ${state.newsSource}`);
+    if (state.newsError) parts.push("refresh failed · showing last loaded headlines");
+    else if (state.newsStale) parts.push("cached headlines · reconnecting");
+    else if (state.newsFetchedAt) parts.push(`updated ${timeAgo(state.newsFetchedAt)}`);
+    if (filter === "all") parts.push("newest first across 5 companies");
+    else parts.push(`${filtered.length} headline${filtered.length === 1 ? "" : "s"}`);
+    els.newsMeta.textContent = parts.join(" · ");
+
+    const hasMore = filtered.length > previewLimit;
+    els.newsMoreBtn.hidden = !hasMore;
+    if (hasMore) {
+      els.newsMoreBtn.textContent = state.newsExpanded ? "Show fewer" : `Show all ${filtered.length}`;
+    }
+  }
+
+  function renderModalNews() {
+    const symbol = state.activeSymbol;
+    if (!symbol) return;
+
+    const items = state.newsArticles.filter((article) => article.symbol === symbol);
+    const visible = state.modalNewsExpanded ? items : items.slice(0, NEWS_DRAWER_PREVIEW);
+
+    els.modalNewsList.innerHTML = "";
+
+    if (!visible.length) {
+      els.modalNewsList.hidden = true;
+      els.modalNewsMore.hidden = true;
+      els.modalNewsMeta.textContent = "";
+      els.modalNewsEmpty.hidden = false;
+      if (state.newsLoading && !state.newsArticles.length) {
+        els.modalNewsEmpty.textContent = "Loading recent headlines…";
+      } else if (state.newsError && !state.newsArticles.length) {
+        els.modalNewsEmpty.textContent = "News unavailable — start server.py to load recent headlines.";
+      } else {
+        els.modalNewsEmpty.textContent = "No recent headlines found for this company.";
+      }
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const article of visible) {
+      const href = safeNewsUrl(article.url);
+      if (!href) continue;
+
+      const item = document.createElement("li");
+      item.className = "drawer__news-item";
+
+      const link = document.createElement("a");
+      link.className = "drawer__news-link";
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+
+      const body = document.createElement("div");
+
+      const title = document.createElement("p");
+      title.className = "drawer__news-title";
+      title.textContent = article.title;
+
+      const sub = document.createElement("p");
+      sub.className = "drawer__news-sub";
+      const when = newsTimeLabel(article);
+      sub.textContent = [article.source || "News", when].filter(Boolean).join(" · ");
+      const stamp = newsStampTitle(article);
+      if (stamp) sub.title = stamp;
+
+      body.append(title, sub);
+
+      const arrow = document.createElement("span");
+      arrow.className = "news__arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "↗";
+
+      link.append(body, arrow);
+      item.appendChild(link);
+      fragment.appendChild(item);
+    }
+
+    els.modalNewsList.appendChild(fragment);
+    els.modalNewsList.hidden = false;
+    els.modalNewsEmpty.hidden = true;
+    els.modalNewsMeta.textContent = `${items.length} headline${items.length === 1 ? "" : "s"}`;
+
+    const hasMore = items.length > NEWS_DRAWER_PREVIEW;
+    els.modalNewsMore.hidden = !hasMore;
+    if (hasMore) {
+      els.modalNewsMore.textContent = state.modalNewsExpanded ? "Show fewer" : `Show all ${items.length}`;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
      Summary
      ------------------------------------------------------------------------ */
 
@@ -902,6 +1216,7 @@
     updateMarketBadge();
     updateUpdatedText();
     if (!document.hidden && Date.now() - state.lastAttemptAt >= REFRESH_MS) loadLive();
+    if (!document.hidden && !state.newsLoading && Date.now() - state.newsAttemptAt >= NEWS_REFRESH_MS) loadNews();
   }
 
   /* ------------------------------------------------------------------------
@@ -1129,6 +1444,9 @@
     if (state.loading) return;
     loadLive();
     loadCompare(state.compareRange, true);
+    if (!state.newsLoading && (state.newsError || Date.now() - (state.newsFetchedAt || 0) >= 60000)) {
+      loadNews({ force: true });
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -1563,6 +1881,7 @@
 
     state.activeSymbol = symbol;
     state.activeRange = "1d";
+    state.modalNewsExpanded = false;
     state.modalReturnFocus = document.activeElement;
 
     els.modalMeta.textContent = `${selected.code} · NSE · ${selected.sector}`;
@@ -1588,6 +1907,8 @@
     document.body.classList.add("modal-open");
     updateModalQuote();
     setModalRange("1d");
+    renderModalNews();
+    if (!state.newsArticles.length && !state.newsLoading) loadNews();
     els.modalClose.focus({ preventScroll: true });
   }
 
@@ -1806,6 +2127,31 @@
       if (!state.reportsLoading) loadReports();
     });
 
+    els.newsRefreshBtn.addEventListener("click", () => {
+      if (!state.newsLoading) loadNews({ force: true });
+    });
+
+    els.newsFilters.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-filter]");
+      if (!button) return;
+      state.newsFilter = button.dataset.filter;
+      state.newsExpanded = false;
+      for (const filterButton of els.newsFilters.querySelectorAll("button")) {
+        filterButton.setAttribute("aria-pressed", String(filterButton.dataset.filter === state.newsFilter));
+      }
+      renderNews();
+    });
+
+    els.newsMoreBtn.addEventListener("click", () => {
+      state.newsExpanded = !state.newsExpanded;
+      renderNews();
+    });
+
+    els.modalNewsMore.addEventListener("click", () => {
+      state.modalNewsExpanded = !state.modalNewsExpanded;
+      renderModalNews();
+    });
+
     els.logFilters.addEventListener("click", (event) => {
       const button = event.target.closest("button[data-filter]");
       if (!button) return;
@@ -1897,6 +2243,7 @@
     state.log = loadLog();
     buildWatchlist();
     buildLogFilters();
+    buildNewsFilters();
     renderLog();
     bindEvents();
 
@@ -1915,6 +2262,7 @@
 
     loadLive();
     loadCompare(state.compareRange);
+    loadNews();
     window.setInterval(tick, 1000);
   }
 

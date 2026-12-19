@@ -68,8 +68,9 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
 - **Live quotes** for all five stocks, refreshed every 30 seconds (pauses when the tab is hidden).
 - **Session summary**: equal-weight average move, advance/decline breadth, top gainer and loser.
 - **Watchlist table**: company, price, 1-day change, intraday sparkline, day range, 52-week range and volume; collapses to a compact list on mobile.
-- **Detail drawer**: interactive 1D / 5D / 1M / 3M / 6M / 1Y charts with crosshair tooltips, previous close, day and 52-week ranges, volume and range position, plus a short company profile and links to NSE and Yahoo Finance.
+- **Detail drawer**: interactive 1D / 5D / 1M / 3M / 6M / 1Y charts with crosshair tooltips, previous close, day and 52-week ranges, volume and range position, a short company profile, recent news for that company, and links to NSE and Yahoo Finance.
 - **Relative performance**: all five companies indexed to 100 over 1M / 3M / 6M / 1Y, with a multi-stock hover tooltip.
+- **Recent company news**: latest headlines for all five tracked companies via Google News RSS (with Bing News RSS and Yahoo Finance RSS fallbacks), shown in a filterable **Recent news** section on the main page (`All`, `HAL`, `BEL`, `BDL`, `MAZDOCK`, `COCHINSHIP`) and inside each company's detail drawer, with publisher names, IST relative timestamps, expandable lists and direct external article links. Cached server-side for 10 minutes with a 6-hour stale fallback.
 - **Price log sidebar**: every observed price change is timestamped `HH:MM:SS` (IST) with the stock, new price and move, recorded on each refresh while the page is open. Open it from the **Price log** button in the top bar; filter by company, clear with two-step confirmation, and keep the last 500 entries in browser storage.
 - **Server-side price recorder**: `server.py` polls live quotes for all five stocks every 5 seconds while NSE is open (09:15–15:30 IST, weekdays), independently of any browser tab. Each observed price change is stored under `data/logs/YYYY-MM-DD.json`. Every 5 minutes, and at the close, uncovered minutes are reconciled against Yahoo Finance 1-minute bars so no part of the session is left unrecorded; a missing start-up day fills the earlier minutes the same way.
 - **Daily PDF price log + Reports sidebar**: once the market closes (15:30 IST, plus a short settle delay) the server builds a PDF containing every recorded price change for all five stocks — summary table, per-stock log tables (time, price, change, change %) and method notes — and stores it under `data/reports/`. Open the **Reports** button in the top bar to see today's recorder status, per-stock change counts and every saved report, with **View PDF** and **Download** actions. Previous weekdays without a stored report (up to 5) are backfilled on start-up; exchange holidays with no data are skipped.
@@ -85,6 +86,7 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
 Browser ──> http://127.0.0.1:8000
               ├── /                    static site (index.html, assets/)
               ├── /api/quotes          server-side proxy ──> Yahoo Finance (NSE)
+              ├── /api/news            server-side proxy ──> Google News / Bing / Yahoo RSS
               ├── /api/reports         daily PDF archive + recorder status
               └── /api/reports/<date>.pdf   view or download a saved PDF
 
@@ -134,6 +136,10 @@ Quotes are cached server-side for 25 seconds and per chart range. If Yahoo fails
 
 Supported ranges: `1d`, `5d`, `1mo`, `3mo`, `6mo`, `1y` (intervals are fixed server-side).
 
+`GET /api/news` — latest headlines for all five companies (up to 12 per company, sorted newest-first).
+
+`GET /api/news?symbol=HAL.NS&limit=6` — headlines for one company (`limit` clamped to `1–50`; add `refresh=1` to bypass the 10-minute cache after a 30-second cooldown).
+
 ```json
 {
   "ok": true,
@@ -169,7 +175,8 @@ This writes the current data and timestamp into `assets/snapshot.js`. The UI lab
 │   ├── app.js               # data loading, watchlist, charts, detail drawer, price log & reports
 │   ├── snapshot.js          # generated offline fallback (do not edit)
 │   └── fonts/               # Inter variable font + OFL licence
-├── server.py                # static server + Yahoo proxy + reports API + recorder host
+├── server.py                # static server + Yahoo/news proxy + reports API + recorder host
+├── news_feed.py             # RSS news fetcher, parser, deduplicator and cache
 ├── price_log.py             # background recorder, 1-minute bar gap fill, report store
 ├── report_pdf.py            # dependency-free PDF generator for daily price logs
 ├── data/                    # runtime logs & PDFs (gitignored, created automatically)
@@ -197,7 +204,7 @@ This writes the current data and timestamp into `assets/snapshot.js`. The UI lab
 ## Adding or changing companies
 
 1. Add the company to `COMPANIES` in `assets/app.js`.
-2. Add its Yahoo symbol to `SYMBOLS` in `server.py` and `price_log.py` (the recorder drives its own symbol list).
+2. Add its Yahoo symbol to `SYMBOLS` in `server.py` and `price_log.py` (the recorder drives its own symbol list), and add its news query entry to `COMPANIES` in `news_feed.py`.
 3. Regenerate `assets/snapshot.js` with `python tools/build_snapshot.py`.
 4. Update the summary copy and sector tags as needed.
 

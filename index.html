@@ -92,7 +92,7 @@
     <section class="section" aria-labelledby="watchlistTitle">
       <div class="section__head">
         <h2 id="watchlistTitle">Watchlist</h2>
-        <p class="section__note">NSE · INR · select a company for charts and session statistics</p>
+        <p class="section__note">NSE · INR · select a company for charts, session statistics and recent news</p>
       </div>
       <div class="panel watchlist">
         <div class="watchlist__head" aria-hidden="true">
@@ -128,6 +128,26 @@
         </div>
       </div>
     </section>
+
+    <section class="section" aria-labelledby="newsTitle">
+      <div class="section__head section__head--news">
+        <h2 id="newsTitle">Recent news</h2>
+        <div class="news__controls">
+          <div class="news__filters" id="newsFilters" role="group" aria-label="Filter news by company"></div>
+          <button class="btn btn--icon news__refresh" id="newsRefreshBtn" type="button" aria-label="Refresh news" title="Refresh news">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="panel news">
+        <ul class="news__list" id="newsList"></ul>
+        <p class="news__empty" id="newsEmpty" aria-live="polite">Loading latest company news…</p>
+        <div class="news__foot" id="newsFoot" hidden>
+          <p class="news__meta" id="newsMeta"></p>
+          <button class="btn--text news__more" id="newsMoreBtn" type="button" hidden>Show more</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="footer">
@@ -135,7 +155,7 @@
       <div class="footer__about">
         <p class="footer__title">About the data</p>
         <p>Universe: five pure-play listed defence PSUs — HAL, Bharat Electronics, Bharat Dynamics, Mazagon Dock Shipbuilders and Cochin Shipyard. Diversified groups such as L&amp;T are excluded. Prices are NSE quotes via Yahoo Finance, refreshed every 30 seconds and may be delayed up to 15 minutes. NSE trades 09:15–15:30 IST, Monday to Friday; the session indicator does not account for exchange holidays.</p>
-        <p>For information only — not investment advice. Sources: <a href="https://finance.yahoo.com/" target="_blank" rel="noopener noreferrer">Yahoo Finance</a> and <a href="https://www.nseindia.com/" target="_blank" rel="noopener noreferrer">NSE</a>.</p>
+        <p>For information only — not investment advice. Sources: <a href="https://finance.yahoo.com/" target="_blank" rel="noopener noreferrer">Yahoo Finance</a>, <a href="https://www.nseindia.com/" target="_blank" rel="noopener noreferrer">NSE</a> and <a href="https://news.google.com/" target="_blank" rel="noopener noreferrer">Google News</a>.</p>
       </div>
       <p class="footer__updated" id="footerUpdated">—</p>
     </div>
@@ -182,6 +202,16 @@
           <p class="drawer__desc" id="modalDesc"></p>
           <div class="tags" id="modalFocus"></div>
         </div>
+
+        <section class="drawer__news" aria-labelledby="modalNewsTitle">
+          <div class="drawer__news-head">
+            <h3 id="modalNewsTitle">Recent news</h3>
+            <span class="drawer__news-meta" id="modalNewsMeta"></span>
+          </div>
+          <ul class="drawer__news-list" id="modalNewsList"></ul>
+          <p class="drawer__news-empty" id="modalNewsEmpty" aria-live="polite">Loading recent headlines…</p>
+          <button class="btn--text drawer__news-more" id="modalNewsMore" type="button" hidden>Show more</button>
+        </section>
 
         <div class="drawer__links">
           <a id="modalNse" href="#" target="_blank" rel="noopener noreferrer">NSE quote <span aria-hidden="true">↗</span></a>
