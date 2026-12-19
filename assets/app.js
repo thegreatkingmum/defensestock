@@ -129,7 +129,7 @@
     modalNewsExpanded: false,
   };
 
-  const CRAFT_INTRO_MS = 2000;
+  const CRAFT_INTRO_MS = 1000;
   const CRAFT_SHOWCASE = {
     "HAL.NS": {
       kind: "hal",
@@ -2285,7 +2285,7 @@
       els.craftIntro.classList.remove("is-leaving");
       state.craftPendingSymbol = null;
       showModalNow(symbol);
-    }, 170);
+    }, 120);
   }
 
   function cancelCraftIntro() {

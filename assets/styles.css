@@ -2229,7 +2229,7 @@ a:hover {
    -------------------------------------------------------------------------- */
 
 .craft-intro {
-  --craft-duration: 2000ms;
+  --craft-duration: 1000ms;
   position: fixed;
   inset: 0;
   z-index: 90;
@@ -2268,7 +2268,7 @@ a:hover {
 }
 
 .craft-intro.is-leaving {
-  animation: craft-intro-out 0.17s ease-in both;
+  animation: craft-intro-out 0.12s ease-in both;
   pointer-events: none;
 }
 
@@ -2300,7 +2300,7 @@ a:hover {
     transparent 100%
   );
   background-size: 100% 260%;
-  animation: craft-scan 2s ease-in-out both;
+  animation: craft-scan 1s ease-in-out both;
 }
 
 .craft-intro__corner {
@@ -2621,7 +2621,7 @@ a:hover {
 .craft-target {
   transform-box: fill-box;
   transform-origin: center;
-  animation: craft-target-in 0.6s 0.45s ease-out both;
+  animation: craft-target-in 0.4s 0.35s ease-out both;
 }
 
 .craft-target-ring {
@@ -2630,7 +2630,7 @@ a:hover {
   fill: none;
   transform-box: fill-box;
   transform-origin: center;
-  animation: craft-target-pulse 1.5s 0.65s ease-out infinite;
+  animation: craft-target-pulse 1.5s 0.55s ease-out infinite;
 }
 
 .craft-traj {
@@ -2679,35 +2679,35 @@ a:hover {
 .craft-svg--hal .craft-jet-body {
   transform-box: fill-box;
   transform-origin: 56% 50%;
-  animation: craft-hal-sweep 1.35s cubic-bezier(0.16, 0.8, 0.24, 1) both;
+  animation: craft-hal-sweep 0.8s cubic-bezier(0.16, 0.8, 0.24, 1) both;
 }
 
 /* BEL — Rohini radar rig rising, then scanning for targets. */
 .craft-svg--bel .craft-radar-rig {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: craft-rise 1s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: craft-rise 0.6s 0.05s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .craft-svg--bel .craft-dish-head {
   transform-box: fill-box;
   transform-origin: 50% 92%;
-  animation: craft-scan-sweep 2.6s 0.6s ease-in-out infinite;
+  animation: craft-scan-sweep 2.6s 0.35s ease-in-out infinite;
 }
 
 .craft-svg--bel .craft-waves {
-  animation: craft-fade-in 0.5s 0.35s ease-out both;
+  animation: craft-fade-in 0.35s 0.18s ease-out both;
 }
 
 /* BDL — Akash SAM launching along its intercept trajectory. */
 .craft-svg--bdl .craft-missile-body {
   transform-box: fill-box;
   transform-origin: center;
-  animation: craft-bdl-flight 1.45s cubic-bezier(0.22, 0.7, 0.25, 1) both;
+  animation: craft-bdl-flight 0.85s cubic-bezier(0.22, 0.7, 0.25, 1) both;
 }
 
 .craft-svg--bdl .craft-target {
-  animation-delay: 0.9s;
+  animation-delay: 0.5s;
 }
 
 /* Mazagon Dock — Visakhapatnam-class destroyer arriving and riding the sea. */
@@ -2715,17 +2715,17 @@ a:hover {
   transform-box: fill-box;
   transform-origin: 50% 82%;
   animation:
-    craft-ship-arrive 1.3s cubic-bezier(0.2, 0.75, 0.25, 1) both,
-    craft-ship-bob 3.2s 1.3s ease-in-out infinite;
+    craft-ship-arrive 0.8s cubic-bezier(0.2, 0.75, 0.25, 1) both,
+    craft-ship-bob 3.2s 0.8s ease-in-out infinite;
 }
 
 .craft-svg--mazdock .craft-waves-sea {
-  animation: craft-fade-in 0.5s 0.15s ease-out both;
+  animation: craft-fade-in 0.35s 0.1s ease-out both;
 }
 
 .craft-svg--mazdock .craft-mast-pulses,
 .craft-svg--mazdock .craft-sonar {
-  animation: craft-fade-in 0.4s 0.7s ease-out both;
+  animation: craft-fade-in 0.3s 0.4s ease-out both;
 }
 
 /* Cochin Shipyard — INS Vikrant arrives and launches a carrier jet. */
@@ -2733,22 +2733,22 @@ a:hover {
   transform-box: fill-box;
   transform-origin: 50% 82%;
   animation:
-    craft-ship-arrive 1.2s cubic-bezier(0.2, 0.75, 0.25, 1) both,
-    craft-ship-bob 3.4s 1.2s ease-in-out infinite;
+    craft-ship-arrive 0.75s cubic-bezier(0.2, 0.75, 0.25, 1) both,
+    craft-ship-bob 3.4s 0.75s ease-in-out infinite;
 }
 
 .craft-svg--cochinship .craft-waves-sea {
-  animation: craft-fade-in 0.5s 0.15s ease-out both;
+  animation: craft-fade-in 0.35s 0.1s ease-out both;
 }
 
 .craft-svg--cochinship .craft-carrier-jet {
-  animation: craft-fade-in 0.3s 0.35s ease-out both;
+  animation: craft-fade-in 0.2s 0.2s ease-out both;
 }
 
 .craft-svg--cochinship .craft-deck-jet {
   transform-box: fill-box;
   transform-origin: center;
-  animation: craft-deck-launch 1.05s 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+  animation: craft-deck-launch 0.6s 0.25s cubic-bezier(0.3, 0.7, 0.3, 1) both;
 }
 
 @media (prefers-color-scheme: dark) {
