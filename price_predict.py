@@ -1,10 +1,12 @@
 """Next-minute price forecast for Defence Watch.
 
-The model is a regularised linear regression (ridge) trained on five days of
-Yahoo Finance 1-minute OHLCV bars for each tracked NSE symbol. It predicts the
-next-minute *return*, not the absolute price, so the estimate adapts to each
-stock's price level. The prediction is converted back to rupees using the latest
-live/last-traded price.
+The model is a regularised linear regression (ridge) trained on the last 30
+days of Yahoo Finance 1-minute OHLCV bars for each tracked NSE symbol. Thirty
+days is the provider's limit for 1-minute history, and bars are fetched in
+8-day chunks (the provider's per-request cap) so every available session in the
+window is used. It predicts the next-minute *return*, not the absolute price, so
+the estimate adapts to each stock's price level. The prediction is converted
+back to rupees using the latest live/last-traded price.
 
 Features include short-horizon returns, moving-average gaps, realised volatility,
 intraday range position, bar shape, relative volume and time-of-day. A
@@ -30,12 +32,14 @@ from datetime import datetime
 
 import price_log
 
-LOOKBACK_DAYS = 5
+LOOKBACK_DAYS = 30         # Yahoo Finance's limit for 1-minute history
+CHUNK_DAYS = 8             # Yahoo Finance's per-request 1-minute limit
+WINDOW_BUFFER_SECONDS = 600  # keep the oldest request safely inside Yahoo's window
 CACHE_SECONDS = 30
 HTTP_TIMEOUT = 8
 MIN_SAMPLES = 60
 HISTORY_BARS = 20
-MODEL_VERSION = "ridge-v1"
+MODEL_VERSION = "ridge-v2"
 ALPHAS = (0.1, 0.3, 1.0, 3.0, 10.0, 30.0)
 
 USER_AGENT = (
@@ -65,6 +69,7 @@ FEATURE_NAMES = [
 ]
 
 _pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="predict")
+_fetch_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="predict-fetch")
 _cache: dict[str, dict] = {}
 _cache_lock = threading.Lock()
 
@@ -99,10 +104,26 @@ def _yahoo_json(path: str) -> dict:
     raise PredictionError("; ".join(errors))
 
 
-def _fetch_symbol(symbol: str) -> dict:
+def _window_ranges(now: int | None = None) -> list[tuple[int, int]]:
+    """Split the lookback window into oldest-first Yahoo-safe request chunks."""
+    end = int(now if now is not None else time.time()) - 60
+    start = end - LOOKBACK_DAYS * 86400 + WINDOW_BUFFER_SECONDS
+    step = CHUNK_DAYS * 86400
+    windows: list[tuple[int, int]] = []
+    cursor = end
+    while cursor > start:
+        chunk_start = max(start, cursor - step)
+        windows.append((chunk_start, cursor))
+        cursor = chunk_start
+    windows.reverse()
+    return windows
+
+
+def _fetch_window(symbol: str, period1: int, period2: int) -> tuple[dict, list[dict]]:
+    encoded = urllib.parse.quote(symbol)
     path = (
-        f"/v8/finance/chart/{urllib.parse.quote(symbol)}"
-        f"?range={LOOKBACK_DAYS}d&interval=1m&includePrePost=false"
+        f"/v8/finance/chart/{encoded}"
+        f"?period1={period1}&period2={period2}&interval=1m&includePrePost=false"
     )
     payload = _yahoo_json(path)
     results = (payload.get("chart") or {}).get("result") or []
@@ -147,6 +168,34 @@ def _fetch_symbol(symbol: str) -> dict:
             }
         )
     bars.sort(key=lambda bar: bar["t"])
+    return meta, bars
+
+
+def _fetch_symbol(symbol: str) -> dict:
+    windows = _window_ranges()
+    requests = [
+        _fetch_pool.submit(_fetch_window, symbol, start, end) for start, end in windows
+    ]
+    merged: dict[int, dict] = {}
+    meta: dict = {}
+    errors: list[str] = []
+    succeeded = 0
+    for index, request in enumerate(requests):
+        try:
+            chunk_meta, chunk_bars = request.result(timeout=HTTP_TIMEOUT * 2 + 4)
+        except Exception as exc:  # noqa: BLE001 - one bad chunk shouldn't discard the rest
+            errors.append(str(exc))
+            continue
+        succeeded += 1
+        if index == len(windows) - 1:
+            meta = chunk_meta
+        for bar in chunk_bars:
+            merged[bar["t"]] = bar
+    if not succeeded:
+        detail = "; ".join(dict.fromkeys(errors))
+        raise PredictionError(f"Yahoo 1-minute history unavailable: {detail}")
+
+    bars = [merged[ts] for ts in sorted(merged)]
     if len(bars) < HISTORY_BARS + 2:
         raise PredictionError("Not enough 1-minute bars returned")
     return {"meta": meta, "bars": bars}
@@ -185,37 +234,32 @@ def _std(values: list[float]) -> float:
 
 
 def _features(segment: list[dict], index: int) -> list[float]:
-    closes = [bar["c"] for bar in segment]
-    highs = [bar["h"] for bar in segment]
-    lows = [bar["l"] for bar in segment]
-    volumes = [bar["v"] for bar in segment]
-    price = closes[index]
+    price = segment[index]["c"]
 
     def ret(period: int) -> float:
-        previous = closes[index - period]
+        previous = segment[index - period]["c"]
         return price / previous - 1.0 if previous > 0 else 0.0
 
     returns_5 = [
-        closes[pos] / closes[pos - 1] - 1.0
+        segment[pos]["c"] / segment[pos - 1]["c"] - 1.0
         for pos in range(index - 4, index + 1)
-        if closes[pos - 1] > 0
+        if segment[pos - 1]["c"] > 0
     ]
     returns_10 = [
-        closes[pos] / closes[pos - 1] - 1.0
+        segment[pos]["c"] / segment[pos - 1]["c"] - 1.0
         for pos in range(index - 9, index + 1)
-        if closes[pos - 1] > 0
+        if segment[pos - 1]["c"] > 0
     ]
 
-    ma_5 = _mean(closes[index - 4:index + 1])
-    ma_10 = _mean(closes[index - 9:index + 1])
-    high_10 = max(highs[index - 9:index + 1])
-    low_10 = min(lows[index - 9:index + 1])
+    closes_10 = [segment[pos]["c"] for pos in range(index - 9, index + 1)]
+    ma_5 = _mean(closes_10[-5:])
+    ma_10 = _mean(closes_10)
+    high_10 = max(segment[pos]["h"] for pos in range(index - 9, index + 1))
+    low_10 = min(segment[pos]["l"] for pos in range(index - 9, index + 1))
     range_10 = high_10 - low_10
     bar_range = segment[index]["h"] - segment[index]["l"]
-    volume_start_5 = max(0, index - 4)
-    volume_start_20 = max(0, index - 19)
-    volume_logs_5 = [math.log1p(value) for value in volumes[volume_start_5:index + 1]]
-    volume_logs_20 = [math.log1p(value) for value in volumes[volume_start_20:index + 1]]
+    volume_logs_5 = [math.log1p(segment[pos]["v"]) for pos in range(index - 4, index + 1)]
+    volume_logs_20 = [math.log1p(segment[pos]["v"]) for pos in range(index - 19, index + 1)]
 
     moment = price_log.ms_to_ist(segment[index]["t"])
     minute = moment.hour * 60 + moment.minute
@@ -290,38 +334,74 @@ def _solve_linear(matrix: list[list[float]], vector: list[float]) -> list[float]
     return [a[i][size] for i in range(size)]
 
 
-def _fit_ridge(
-    samples: list[tuple[list[float], float, float]], alpha: float
-) -> dict:
+def _standardise(samples: list[tuple[list[float], float, float]]) -> dict:
     rows = [sample[0] for sample in samples]
     targets = [sample[1] for sample in samples]
     width = len(rows[0])
-    means = [_mean([row[col] for row in rows]) for col in range(width)]
+    means = []
     scales = []
     for col in range(width):
-        scale = _std([row[col] for row in rows])
+        column = [row[col] for row in rows]
+        means.append(_mean(column))
+        scale = _std(column)
         scales.append(scale if scale > 1e-9 else 1.0)
     target_mean = _mean(targets)
+    return {
+        "means": means,
+        "scales": scales,
+        "target_mean": target_mean,
+        "rows": [
+            [(row[col] - means[col]) / scales[col] for col in range(width)]
+            for row in rows
+        ],
+        "targets": [target - target_mean for target in targets],
+    }
 
+
+def _gram(prepared: dict) -> tuple[list[list[float]], list[float]]:
+    rows = prepared["rows"]
+    targets = prepared["targets"]
+    width = len(prepared["means"])
     matrix = [[0.0] * width for _ in range(width)]
     vector = [0.0] * width
-    for row, target in zip(rows, targets):
-        standardised = [(row[col] - means[col]) / scales[col] for col in range(width)]
-        centred = target - target_mean
+    for row, centred in zip(rows, targets):
         for left in range(width):
-            value = standardised[left]
+            value = row[left]
             if value == 0.0:
                 continue
             vector[left] += value * centred
             for right in range(left, width):
-                matrix[left][right] += value * standardised[right]
+                matrix[left][right] += value * row[right]
     for left in range(width):
         for right in range(left):
             matrix[left][right] = matrix[right][left]
-        matrix[left][left] += alpha
+    return matrix, vector
 
-    weights = _solve_linear(matrix, vector)
-    return {"means": means, "scales": scales, "weights": weights, "target_mean": target_mean}
+
+def _weights_for_alpha(
+    gram: list[list[float]], vector: list[float], alpha: float
+) -> list[float]:
+    matrix = [row[:] for row in gram]
+    for index in range(len(matrix)):
+        matrix[index][index] += alpha
+    return _solve_linear(matrix, vector)
+
+
+def _model_from_prepared(prepared: dict, weights: list[float]) -> dict:
+    return {
+        "means": prepared["means"],
+        "scales": prepared["scales"],
+        "weights": weights,
+        "target_mean": prepared["target_mean"],
+    }
+
+
+def _fit_ridge(
+    samples: list[tuple[list[float], float, float]], alpha: float
+) -> dict:
+    prepared = _standardise(samples)
+    matrix, vector = _gram(prepared)
+    return _model_from_prepared(prepared, _weights_for_alpha(matrix, vector, alpha))
 
 
 def _predict(model: dict, features: list[float]) -> float:
@@ -376,8 +456,11 @@ def _train(samples: list[tuple[list[float], float, float]]) -> tuple[dict, dict]
     best_alpha = 1.0
     best_validation = None
     if train_end >= MIN_SAMPLES and validation_end > train_end:
+        train_prepared = _standardise(samples[:train_end])
+        train_gram, train_vector = _gram(train_prepared)
         for alpha in ALPHAS:
-            candidate = _fit_ridge(samples[:train_end], alpha)
+            weights = _weights_for_alpha(train_gram, train_vector, alpha)
+            candidate = _model_from_prepared(train_prepared, weights)
             score = _evaluate(candidate, samples[train_end:validation_end])["rmse"]
             if best_validation is None or score < best_validation:
                 best_validation = score
@@ -462,6 +545,7 @@ def _build_symbol(symbol: str) -> dict:
         "direction": direction,
         "bandLow": round(predicted_price - band, 2) if band else None,
         "bandHigh": round(predicted_price + band, 2) if band else None,
+        "sessions": len(segments),
         "metrics": {
             "mae": round(metrics["mae"], 2) if isinstance(metrics.get("mae"), (int, float)) else None,
             "rmse": round(metrics["rmse"], 2) if isinstance(metrics.get("rmse"), (int, float)) else None,
@@ -497,10 +581,11 @@ def build_payload(symbol: str | None = None, force: bool = False) -> dict:
     futures = {sym: _pool.submit(_get_symbol, sym, force) for sym in symbols}
     predictions: dict[str, dict] = {}
     errors: dict[str, str] = {}
+    wait_seconds = HTTP_TIMEOUT * 2 * len(_window_ranges()) + 8
 
     for sym, future in futures.items():
         try:
-            predictions[sym] = future.result(timeout=HTTP_TIMEOUT * 2 + 8)
+            predictions[sym] = future.result(timeout=wait_seconds)
         except Exception as exc:  # noqa: BLE001 - partial results are useful
             errors[sym] = str(exc)
 
@@ -514,8 +599,14 @@ def build_payload(symbol: str | None = None, force: bool = False) -> dict:
         "generatedAt": price_log.iso_ist(),
         "horizon": "1 minute",
         "horizonSeconds": 60,
-        "source": f"Yahoo Finance · {LOOKBACK_DAYS} days of 1-minute OHLCV bars",
+        "source": f"Yahoo Finance · last {LOOKBACK_DAYS} days of 1-minute OHLCV bars",
         "lookbackDays": LOOKBACK_DAYS,
+        "chunkDays": CHUNK_DAYS,
+        "dataNote": (
+            f"Yahoo Finance caps 1-minute history at the last {LOOKBACK_DAYS} days "
+            f"(max {CHUNK_DAYS} days per request), so the model trains and tests on "
+            "every available 1-minute session in that window."
+        ),
         "model": {
             "name": "Ridge regression",
             "version": MODEL_VERSION,
@@ -537,3 +628,4 @@ def build_payload(symbol: str | None = None, force: bool = False) -> dict:
 
 def shutdown() -> None:
     _pool.shutdown(wait=False, cancel_futures=True)
+    _fetch_pool.shutdown(wait=False, cancel_futures=True)

@@ -75,7 +75,7 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
 - **Price log sidebar**: every observed price change is timestamped `HH:MM:SS` (IST) with the stock, new price and move, recorded on each refresh while the page is open. Open it from the **Price log** button in the top bar; filter by company, clear with two-step confirmation, and keep the last 500 entries in browser storage.
 - **Server-side price recorder**: `server.py` polls live quotes for all five stocks every 5 seconds while NSE is open (09:15–15:30 IST, weekdays), independently of any browser tab. Each observed price change is stored under `data/logs/YYYY-MM-DD.json`. Every 5 minutes, and at the close, uncovered minutes are reconciled against Yahoo Finance 1-minute bars so no part of the session is left unrecorded; a missing start-up day fills the earlier minutes the same way.
 - **Daily PDF price log + Reports sidebar**: once the market closes (15:30 IST, plus a short settle delay) the server builds a PDF containing every recorded price change for all five stocks — summary table, per-stock log tables (time, price, change, change %) and method notes — and stores it under `data/reports/`. Open the **Reports** button in the top bar to see today's recorder status, per-stock change counts and every saved report, with **View PDF** and **Download** actions. Previous weekdays without a stored report (up to 5) are backfilled on start-up; exchange holidays with no data are skipped.
-- **Next-minute price forecast + Forecast sidebar**: a dependency-free ridge-regression model trains server-side on five days of 1-minute Yahoo Finance OHLCV bars for each stock and predicts the next 1-minute return from 18 intraday features (short-horizon returns, moving-average gaps, realised volatility, range position, bar shape, relative volume, session return and time of day). Open **Forecast** in the top bar for each stock's latest price, predicted next-minute price, expected direction and change, an approximate ±MAE error band, plus honest chronological holdout metrics (MAE, naive-baseline MAE, directional accuracy and test sample count). Forecasts refresh every 30 seconds while open; this is an experimental signal, not investment advice.
+- **Next-minute price forecast + Forecast sidebar**: a dependency-free ridge-regression model trains server-side on the last 30 days of 1-minute Yahoo Finance OHLCV bars for each stock — the provider's limit for 1-minute history, fetched in 8-day chunks so every available session is used (about 29–30 sessions and ~7,000 bars per stock). It predicts the next 1-minute return from 18 intraday features (short-horizon returns, moving-average gaps, realised volatility, range position, bar shape, relative volume, session return and time of day). Open **Forecast** in the top bar for each stock's latest price, predicted next-minute price, expected direction and change, an approximate ±MAE error band, plus honest chronological holdout metrics (MAE, naive-baseline MAE, directional accuracy and test sample count). Forecasts refresh every 30 seconds while open; this is an experimental signal, not investment advice.
 - **Market clock**: IST time and NSE session status (pre-open, open, closed).
 - **Graceful offline mode**: if the feed is unavailable, the last generated snapshot is shown with a clear warning instead of stale data masquerading as live. The Reports sidebar shows a clear "Server offline" state when the report API cannot be reached.
 - **Light and dark themes**: light editorial default with a neutral charcoal dark mode that follows the operating system (`prefers-color-scheme`); charts use theme-tuned palettes.
@@ -152,21 +152,25 @@ Supported ranges: `1d`, `5d`, `1mo`, `3mo`, `6mo`, `1y` (intervals are fixed ser
   "ok": true,
   "horizon": "1 minute",
   "horizonSeconds": 60,
-  "source": "Yahoo Finance · 5 days of 1-minute OHLCV bars",
-  "model": { "name": "Ridge regression", "version": "ridge-v1", "target": "Next-minute return", "featureCount": 18, "cacheSeconds": 30 },
+  "source": "Yahoo Finance · last 30 days of 1-minute OHLCV bars",
+  "lookbackDays": 30,
+  "chunkDays": 8,
+  "dataNote": "Yahoo Finance caps 1-minute history at the last 30 days (max 8 days per request), so the model trains and tests on every available 1-minute session in that window.",
+  "model": { "name": "Ridge regression", "version": "ridge-v2", "target": "Next-minute return", "featureCount": 18, "cacheSeconds": 30 },
   "predictions": {
     "HAL.NS": {
       "code": "HAL",
       "lastPrice": 5561.5,
       "lastBarAt": "2026-12-18T15:29:00+05:30",
       "predictedFor": "2026-12-18T15:30:00+05:30",
-      "predictedPrice": 5561.84,
-      "predictedChange": 0.34,
-      "predictedChangePct": 0.006,
+      "predictedPrice": 5561.31,
+      "predictedChange": -0.19,
+      "predictedChangePct": -0.003,
       "direction": "flat",
-      "bandLow": 5559.22,
-      "bandHigh": 5564.46,
-      "metrics": { "mae": 2.62, "rmse": 4.04, "baselineMae": 2.57, "directionAccuracy": 0.5063, "samples": 1820, "trainSamples": 1547, "testSamples": 273, "alpha": 30.0 }
+      "bandLow": 5558.97,
+      "bandHigh": 5563.65,
+      "sessions": 30,
+      "metrics": { "mae": 2.34, "rmse": 3.59, "baselineMae": 2.35, "directionAccuracy": 0.5804, "samples": 6939, "trainSamples": 5898, "testSamples": 1041, "alpha": 30.0 }
     }
   }
 }
@@ -175,9 +179,9 @@ Supported ranges: `1d`, `5d`, `1mo`, `3mo`, `6mo`, `1y` (intervals are fixed ser
 ### Next-minute forecast model
 
 - **Target:** each stock's next 1-minute close, modelled as a return so one model adapts to every price level; the predicted return is applied to the latest live/last-traded price.
-- **Data:** five trading days of Yahoo Finance 1-minute OHLCV bars per symbol, split into contiguous intraday sessions so overnight gaps never leak into a sample.
+- **Data window:** the last 30 calendar days — Yahoo Finance does not serve 1-minute bars older than 30 days and caps each request at 8 days, so the server requests the window in 8-day chunks (with a small safety buffer inside the 30-day boundary) and merges them, using every available session (typically 29–30 sessions, ~6,900 samples per stock). Bars are split into contiguous intraday sessions so overnight gaps never leak into a sample. If one older chunk fails, the remaining chunks are still used; the sidebar shows the exact session count.
 - **Features (18):** 1/2/3/5/10-minute returns, 5- and 10-minute moving-average gaps, 5- and 10-minute realised volatility, 10-minute range position and width, close position within the bar, bar range, volume versus 5- and 20-minute averages, session return and time-of-day sine/cosine.
-- **Training:** ridge regression in pure Python (Gaussian elimination). The penalty is chosen from a small grid on a validation slice, and metrics come from a strictly chronological holdout (last 15% of bars, never used when selecting the penalty). The deployed model is then refit on all samples.
+- **Training:** ridge regression in pure Python (Gaussian elimination) with the Gram matrix computed once per fit and reused across the penalty grid. The penalty is chosen from a small grid on a validation slice (70–85% of samples), and metrics come from a strictly chronological holdout (last 15% of bars, ~1,040 samples per stock, never used when selecting the penalty). The deployed model is then refit on all samples.
 - **Honesty:** the sidebar shows holdout MAE, naive-baseline MAE (always predicting zero return), directional accuracy and the test sample count, so it is easy to see how little edge a 1-minute model has. Predictions are cached for 30 seconds and are not investment advice.
 
 ```json

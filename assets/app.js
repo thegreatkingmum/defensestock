@@ -1094,7 +1094,7 @@
     let lastError = new Error("Forecast API unreachable");
     for (const base of apiBases()) {
       const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 45000);
+      const timer = window.setTimeout(() => controller.abort(), 75000);
       try {
         const response = await fetch(base + path, { cache: "no-store", signal: controller.signal });
         const data = await response.json().catch(() => null);
@@ -1192,11 +1192,19 @@
       const entries = Object.values(predictions);
       const samples = entries.map((p) => p.metrics && p.metrics.samples).filter((n) => isFinite(n));
       const tests = entries.map((p) => p.metrics && p.metrics.testSamples).filter((n) => isFinite(n));
+      const sessions = entries.map((p) => p.sessions).filter((n) => isFinite(n) && n > 0);
+      const windowDays = data.lookbackDays || 30;
+      const historyLabel = sessions.length
+        ? `${nf0.format(Math.max(...sessions))} sessions · last ${windowDays} days`
+        : `Last ${windowDays} days of 1-min bars`;
+      const sampleLabel = samples.length
+        ? `${nf0.format(Math.max(...samples))} bars / stock · ${tests.length ? nf0.format(Math.max(...tests)) + " holdout" : "chronological split"}`
+        : `${windowDays} days of 1-min bars`;
       const facts = [
         ["Model", model.name || "Ridge regression"],
         ["Target", model.target || "Next-minute return"],
-        ["Training data", samples.length ? `${nf0.format(Math.max(...samples))} 1-min bars / stock` : `${data.lookbackDays || 5} days of 1-min bars`],
-        ["Holdout test", tests.length ? `${nf0.format(Math.max(...tests))} latest bars / stock` : "Chronological split"],
+        ["History window", historyLabel],
+        ["Samples", sampleLabel],
       ];
       for (const [label, value] of facts) {
         const wrap = document.createElement("div");
@@ -1334,11 +1342,14 @@
     els.forecastNote.hidden = notes.length === 0;
     els.forecastNote.textContent = notes.join(" ");
 
-    els.forecastDisclaimer.hidden = !data || !data.model;
-    els.forecastDisclaimer.textContent =
-      data && data.model
-        ? `Method: ${data.model.method}. Data: ${data.source}.`
-        : "";
+    const disclaimerParts = [];
+    if (data && data.dataNote) disclaimerParts.push(data.dataNote);
+    if (data && data.model) {
+      disclaimerParts.push(`Method: ${data.model.method}.`);
+      disclaimerParts.push(`Data: ${data.source}.`);
+    }
+    els.forecastDisclaimer.hidden = disclaimerParts.length === 0;
+    els.forecastDisclaimer.textContent = disclaimerParts.join(" ");
   }
 
   function openForecast() {
