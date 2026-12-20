@@ -41,6 +41,10 @@
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3h7l4 4v14H7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3v4h4M10 12h5M10 15.5h5M10 8.5h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="btn__label">Reports</span>
         </button>
+        <button class="btn btn--log" id="forecastBtn" type="button" aria-label="Price forecast" aria-controls="forecastSidebar" aria-expanded="false" title="Next-minute forecast">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17l5.5-5.5 3.5 3.5L21 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 6H21v5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 21h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/></svg>
+          <span class="btn__label">Forecast</span>
+        </button>
         <button class="btn btn--icon" id="refreshBtn" type="button" aria-label="Refresh quotes" title="Refresh quotes">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
@@ -360,6 +364,44 @@
         <p class="reports__empty" id="reportsEmpty" hidden>No PDF reports stored yet. The first one is created automatically after the next NSE close at 15:30 IST and will appear here.</p>
       </div>
       <p class="log__foot">Each PDF lists every recorded price change for HAL, BEL, BDL, MAZDOCK and COCHINSHIP with IST timestamps.</p>
+    </aside>
+  </div>
+
+  <div class="log forecast" id="forecastSidebar" hidden>
+    <div class="log__backdrop" data-forecast-close></div>
+    <aside class="log__panel forecast__panel" role="dialog" aria-modal="true" aria-labelledby="forecastTitle">
+      <header class="log__head">
+        <div>
+          <p class="log__eyebrow" id="forecastEyebrow">Next-minute model</p>
+          <h2 id="forecastTitle">Price forecast</h2>
+        </div>
+        <button class="btn btn--icon" id="forecastClose" type="button" aria-label="Close price forecast">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="log__tools">
+        <p class="log__hint" id="forecastHint">Predicts the next 1-minute price change · 30s refresh</p>
+        <button class="log__clear" id="forecastRefresh" type="button">Refresh</button>
+      </div>
+      <div class="reports__scroll forecast__scroll">
+        <section class="reports__today" aria-label="Model summary">
+          <div class="reports__today-head">
+            <span class="status" id="forecastMarket" data-state="closed">
+              <span class="status__dot" aria-hidden="true"></span>
+              <span id="forecastMarketText">Checking…</span>
+            </span>
+            <span class="reports__today-date" id="forecastGeneratedAt"></span>
+          </div>
+          <p class="reports__today-line" id="forecastSummary" aria-live="polite">Loading the next-minute model…</p>
+          <dl class="forecast__facts" id="forecastFacts" hidden></dl>
+        </section>
+        <h3 class="reports__section" id="forecastListTitle">Next-minute estimates</h3>
+        <ul class="forecast__list" id="forecastList"></ul>
+        <p class="reports__empty" id="forecastEmpty" hidden>No forecasts available yet.</p>
+        <p class="forecast__note" id="forecastNote" hidden></p>
+        <p class="forecast__disclaimer" id="forecastDisclaimer" hidden></p>
+      </div>
+      <p class="log__foot">Experimental estimate from historical intraday data. Markets are noisy — not investment advice.</p>
     </aside>
   </div>
 

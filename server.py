@@ -7,6 +7,7 @@ Run:
 The server serves this folder on http://127.0.0.1:8000 and exposes:
   /api/quotes?range=1d[&symbol=HAL.NS]  live NSE quotes for the dashboard
   /api/news[?symbol=HAL.NS&limit=12]     recent company news headlines
+  /api/predict[?symbol=HAL.NS]           next-minute ridge-regression forecast
   /api/reports                           daily PDF report index (Reports sidebar)
   /api/reports/<date>.pdf                generated daily price-log PDF
   /api/health                            health check
@@ -39,6 +40,7 @@ from pathlib import Path
 
 import news_feed
 import price_log
+import price_predict
 
 ROOT = Path(__file__).resolve().parent
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -363,6 +365,23 @@ class DefenceHandler(SimpleHTTPRequestHandler):
                 self.send_json({"ok": False, "error": f"Unexpected error: {exc}"}, status=500)
             return
 
+        if parsed.path == "/api/predict":
+            params = urllib.parse.parse_qs(parsed.query)
+            symbol = (params.get("symbol") or [None])[0]
+            if symbol:
+                symbol = symbol.upper()
+                if symbol not in SYMBOLS:
+                    self.send_json({"ok": False, "error": f"Unknown symbol: {symbol}"}, status=404)
+                    return
+            force = (params.get("refresh") or ["0"])[0] in {"1", "true", "yes"}
+            try:
+                self.send_json(price_predict.build_payload(symbol=symbol, force=force))
+            except price_predict.PredictionError as exc:
+                self.send_json({"ok": False, "error": str(exc)}, status=502)
+            except Exception as exc:  # noqa: BLE001
+                self.send_json({"ok": False, "error": f"Unexpected error: {exc}"}, status=500)
+            return
+
         if parsed.path == "/api/quotes":
             params = urllib.parse.parse_qs(parsed.query)
             range_ = (params.get("range") or ["1d"])[0].lower()
@@ -484,6 +503,7 @@ def main() -> None:
         server.server_close()
         _pool.shutdown(wait=False, cancel_futures=True)
         news_feed.shutdown()
+        price_predict.shutdown()
 
 
 if __name__ == "__main__":

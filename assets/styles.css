@@ -107,7 +107,8 @@ body {
 
 body.modal-open,
 body.log-open,
-body.reports-open {
+body.reports-open,
+body.forecast-open {
   overflow: hidden;
 }
 
@@ -2223,6 +2224,227 @@ a:hover {
 }
 
 /* --------------------------------------------------------------------------
+   Forecast sidebar (next-minute price model)
+   -------------------------------------------------------------------------- */
+
+.forecast {
+  justify-content: flex-end;
+}
+
+.forecast__panel {
+  width: min(440px, 100%);
+  border-right: 0;
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-drawer);
+  animation-name: reports-in;
+}
+
+.forecast__scroll {
+  padding-top: 14px;
+}
+
+.forecast__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.forecast__facts[hidden] {
+  display: none;
+}
+
+.forecast__fact {
+  min-width: 0;
+}
+
+.forecast__fact dt {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.forecast__fact dd {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.forecast__list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.forecast__card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.forecast__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.forecast__name {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.forecast__code {
+  display: block;
+  margin-top: 1px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.forecast__dir {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.forecast__dir--up {
+  color: var(--up);
+  background: var(--up-soft);
+}
+
+.forecast__dir--down {
+  color: var(--down);
+  background: var(--down-soft);
+}
+
+.forecast__dir--flat {
+  color: var(--muted);
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+
+.forecast__prices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.forecast__leg {
+  min-width: 0;
+}
+
+.forecast__leg--next {
+  text-align: right;
+}
+
+.forecast__label {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.forecast__price {
+  display: block;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.forecast__arrow {
+  align-self: center;
+  padding-bottom: 2px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--faint);
+}
+
+.forecast__move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-top: 7px;
+}
+
+.forecast__move .change {
+  font-size: 12.5px;
+}
+
+.forecast__band {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.forecast__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.forecast__metrics strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.forecast__note {
+  margin-top: 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--amber);
+}
+
+.forecast__disclaimer {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.forecast__disclaimer[hidden] {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
    Company dossier intro
    A short, product-specific animation that plays between clicking a watchlist
    row and the detail drawer opening.
@@ -3603,7 +3825,8 @@ a:hover {
     padding-inline: 18px;
   }
 
-  .reports__scroll {
+  .reports__scroll,
+  .forecast__scroll {
     padding: 12px 18px 18px;
   }
 

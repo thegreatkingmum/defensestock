@@ -89,6 +89,7 @@
   const IST = "Asia/Kolkata";
   const LOG_KEY = "defence-watch:price-log:v1";
   const LOG_LIMIT = 500;
+  const FORECAST_REFRESH_MS = 30000;
 
   const state = {
     mode: "loading", // loading | live | stale | snapshot | error
@@ -116,6 +117,12 @@
     reportsToken: 0,
     reportsReturnFocus: null,
     reportsTimer: 0,
+    forecastData: null, // last /api/predict payload
+    forecastError: null,
+    forecastLoading: false,
+    forecastToken: 0,
+    forecastReturnFocus: null,
+    forecastTimer: 0,
     newsArticles: [], // newest-first articles from /api/news
     newsSource: "",
     newsFetchedAt: null,
@@ -533,6 +540,9 @@
       "reportsBtn", "reportsSidebar", "reportsClose", "reportsRefresh", "reportsHint", "reportsEyebrow",
       "reportsMarket", "reportsMarketText", "reportsTodayDate", "reportsTodayLine", "reportsCounts",
       "reportsList", "reportsListTitle", "reportsEmpty",
+      "forecastBtn", "forecastSidebar", "forecastClose", "forecastRefresh", "forecastHint", "forecastEyebrow",
+      "forecastMarket", "forecastMarketText", "forecastGeneratedAt", "forecastSummary", "forecastFacts",
+      "forecastListTitle", "forecastList", "forecastEmpty", "forecastNote", "forecastDisclaimer",
     ];
     for (const id of ids) els[id] = document.getElementById(id);
   }
@@ -1073,6 +1083,293 @@
     state.reportsReturnFocus = null;
     if (focus && focus.isConnected && typeof focus.focus === "function") focus.focus({ preventScroll: true });
     else els.reportsBtn.focus({ preventScroll: true });
+  }
+
+  /* ------------------------------------------------------------------------
+     Next-minute forecast sidebar
+     ------------------------------------------------------------------------ */
+
+  async function apiForecast(force = false) {
+    const path = force ? "/api/predict?refresh=1" : "/api/predict";
+    let lastError = new Error("Forecast API unreachable");
+    for (const base of apiBases()) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 45000);
+      try {
+        const response = await fetch(base + path, { cache: "no-store", signal: controller.signal });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || data.ok === false) {
+          throw new Error((data && data.error) || `Forecast API returned ${response.status}`);
+        }
+        activeApiBase = base;
+        return data;
+      } catch (error) {
+        lastError = error.name === "AbortError" ? new Error("Forecast model timed out") : error;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+    throw lastError;
+  }
+
+  async function loadForecast({ force = false } = {}) {
+    const token = ++state.forecastToken;
+    state.forecastLoading = true;
+    renderForecast();
+    try {
+      const data = await apiForecast(force);
+      if (token !== state.forecastToken) return;
+      state.forecastData = data;
+      state.forecastError = null;
+    } catch (error) {
+      if (token !== state.forecastToken) return;
+      state.forecastError = error.message || "Forecast unavailable";
+    }
+    state.forecastLoading = false;
+    renderForecast();
+  }
+
+  function forecastMarketView(market) {
+    const status = (market && market.status) || "closed";
+    const labels = { open: "Market open", "pre-open": "Pre-open", weekend: "Weekend", closed: "Market closed" };
+    const states = { open: "open", "pre-open": "pre", weekend: "closed", closed: "closed" };
+    return { label: labels[status] || "Market closed", state: states[status] || "closed" };
+  }
+
+  function forecastClock(iso) {
+    if (!iso) return null;
+    const date = new Date(iso);
+    return isNaN(date.getTime()) ? null : date;
+  }
+
+  function renderForecast() {
+    const data = state.forecastData;
+    const error = state.forecastError;
+    const loading = state.forecastLoading;
+    const predictions = (data && data.predictions) || {};
+
+    els.forecastRefresh.disabled = loading;
+    els.forecastRefresh.textContent = loading ? "Training…" : "Refresh";
+    if (data && data.model) {
+      const model = data.model;
+      els.forecastHint.textContent = `${model.name} · ${model.featureCount} features · ${model.cacheSeconds}s refresh`;
+    } else {
+      els.forecastHint.textContent = "Predicts the next 1-minute price change · 30s refresh";
+    }
+
+    // Summary card
+    if (error) {
+      els.forecastMarket.dataset.state = "error";
+      els.forecastMarketText.textContent = "Model offline";
+      els.forecastGeneratedAt.textContent = "";
+      els.forecastSummary.textContent = data
+        ? "Can't refresh the forecast right now — showing the last loaded estimates."
+        : "Can't reach the forecast model. Start the dashboard with server.py to train and serve next-minute estimates.";
+    } else if (!data) {
+      els.forecastMarket.dataset.state = loading ? "loading" : "closed";
+      els.forecastMarketText.textContent = loading ? "Training model…" : "Checking…";
+      els.forecastGeneratedAt.textContent = "";
+      els.forecastSummary.textContent = loading
+        ? "Fetching recent 1-minute bars and fitting the model — the first forecast can take a few seconds."
+        : "Loading the next-minute model…";
+    } else {
+      const view = forecastMarketView(data.market);
+      els.forecastMarket.dataset.state = view.state;
+      els.forecastMarketText.textContent = view.label;
+      const generated = forecastClock(data.generatedAt);
+      els.forecastGeneratedAt.textContent = generated ? `Updated ${timeFmt.format(generated)} IST` : "";
+      const model = data.model || {};
+      const horizonLabel = data.horizonSeconds === 60 ? "1-minute" : (data.horizon || "next-minute");
+      els.forecastSummary.textContent =
+        `${model.name || "The model"} predicts each stock's next ${horizonLabel} return from ` +
+        `${model.featureCount || 0} intraday features — recent returns, moving averages, volatility, volume, range and time of day.`;
+    }
+
+    // Model facts
+    els.forecastFacts.innerHTML = "";
+    if (data && data.model) {
+      const model = data.model;
+      const entries = Object.values(predictions);
+      const samples = entries.map((p) => p.metrics && p.metrics.samples).filter((n) => isFinite(n));
+      const tests = entries.map((p) => p.metrics && p.metrics.testSamples).filter((n) => isFinite(n));
+      const facts = [
+        ["Model", model.name || "Ridge regression"],
+        ["Target", model.target || "Next-minute return"],
+        ["Training data", samples.length ? `${nf0.format(Math.max(...samples))} 1-min bars / stock` : `${data.lookbackDays || 5} days of 1-min bars`],
+        ["Holdout test", tests.length ? `${nf0.format(Math.max(...tests))} latest bars / stock` : "Chronological split"],
+      ];
+      for (const [label, value] of facts) {
+        const wrap = document.createElement("div");
+        wrap.className = "forecast__fact";
+        const term = document.createElement("dt");
+        term.textContent = label;
+        const desc = document.createElement("dd");
+        desc.textContent = value;
+        wrap.append(term, desc);
+        els.forecastFacts.appendChild(wrap);
+      }
+      els.forecastFacts.hidden = false;
+    } else {
+      els.forecastFacts.hidden = true;
+    }
+
+    // Forecast cards
+    els.forecastList.innerHTML = "";
+    let cards = 0;
+    if (data) {
+      const fragment = document.createDocumentFragment();
+      for (const company of COMPANIES) {
+        const p = predictions[company.symbol];
+        if (!p) continue;
+
+        const item = document.createElement("li");
+        item.className = "forecast__card";
+
+        const head = document.createElement("div");
+        head.className = "forecast__head";
+        const ident = document.createElement("div");
+        const name = document.createElement("span");
+        name.className = "forecast__name";
+        name.textContent = p.name || company.name;
+        const code = document.createElement("span");
+        code.className = "forecast__code";
+        const lastBar = forecastClock(p.lastBarAt);
+        code.textContent = (p.code || company.code) + (lastBar ? ` · last bar ${timeFmt.format(lastBar)} IST` : "");
+        ident.append(name, code);
+
+        const dirValue = p.direction === "up" ? "up" : p.direction === "down" ? "down" : "flat";
+        const dir = document.createElement("span");
+        dir.className = `forecast__dir forecast__dir--${dirValue}`;
+        dir.textContent = dirValue === "up" ? "▲ Up" : dirValue === "down" ? "▼ Down" : "• Flat";
+        head.append(ident, dir);
+
+        const prices = document.createElement("div");
+        prices.className = "forecast__prices";
+        const lastLeg = document.createElement("div");
+        lastLeg.className = "forecast__leg";
+        const lastLabel = document.createElement("span");
+        lastLabel.className = "forecast__label";
+        lastLabel.textContent = "Last price";
+        const lastValue = document.createElement("span");
+        lastValue.className = "forecast__price";
+        lastValue.textContent = fmtPrice(p.lastPrice);
+        lastLeg.append(lastLabel, lastValue);
+
+        const arrow = document.createElement("span");
+        arrow.className = "forecast__arrow";
+        arrow.textContent = "→";
+        arrow.setAttribute("aria-hidden", "true");
+
+        const nextLeg = document.createElement("div");
+        nextLeg.className = "forecast__leg forecast__leg--next";
+        const nextLabel = document.createElement("span");
+        nextLabel.className = "forecast__label";
+        const forMoment = forecastClock(p.predictedFor);
+        nextLabel.textContent = forMoment ? `Next 1m · ${timeFmt.format(forMoment)} IST` : "Next 1 minute";
+        const nextValue = document.createElement("span");
+        nextValue.className = "forecast__price";
+        nextValue.textContent = fmtPrice(p.predictedPrice);
+        nextLeg.append(nextLabel, nextValue);
+        prices.append(lastLeg, arrow, nextLeg);
+
+        const move = document.createElement("div");
+        move.className = "forecast__move";
+        const delta = document.createElement("span");
+        delta.className = `change change--${signClass(p.predictedChangePct)}`;
+        delta.textContent = `${fmtChange(p.predictedChange)} (${fmtPct(p.predictedChangePct)})`;
+        const band = document.createElement("span");
+        band.className = "forecast__band";
+        if (p.bandLow != null && p.bandHigh != null) {
+          band.textContent = `Error band ${fmtPrice(p.bandLow)} – ${fmtPrice(p.bandHigh)}`;
+          band.title = "Approximate ± holdout mean-absolute-error band";
+        }
+        move.append(delta, band);
+
+        const metrics = document.createElement("div");
+        metrics.className = "forecast__metrics";
+        const addMetric = (label, value) => {
+          const span = document.createElement("span");
+          const strong = document.createElement("strong");
+          strong.textContent = value;
+          span.append(label + " ", strong);
+          metrics.appendChild(span);
+        };
+        const m = p.metrics || {};
+        if (m.mae != null) addMetric("Holdout MAE", fmtPrice(m.mae));
+        if (m.directionAccuracy != null) addMetric("Direction", `${Math.round(m.directionAccuracy * 100)}%`);
+        if (m.baselineMae != null) addMetric("Naive MAE", fmtPrice(m.baselineMae));
+        if (m.testSamples) addMetric("Test bars", nf0.format(m.testSamples));
+
+        item.append(head, prices, move, metrics);
+        fragment.appendChild(item);
+        cards += 1;
+      }
+      els.forecastList.appendChild(fragment);
+    }
+
+    els.forecastListTitle.textContent = cards
+      ? `Next-minute estimates · ${cards}`
+      : "Next-minute estimates";
+
+    els.forecastEmpty.hidden = cards > 0;
+    if (!cards) {
+      if (error) {
+        els.forecastEmpty.textContent =
+          "Can't reach the forecast model. Start the dashboard with server.py to train and serve next-minute estimates.";
+      } else if (!data) {
+        els.forecastEmpty.textContent = loading
+          ? "Training the model on 5 days of 1-minute bars…"
+          : "Loading the next-minute model…";
+      } else {
+        els.forecastEmpty.textContent = "No forecasts returned for the tracked stocks on this run.";
+      }
+    }
+
+    const notes = [];
+    if (error && data) notes.push(`Last refresh failed: ${error}.`);
+    if (data && data.errors) {
+      const missing = Object.keys(data.errors).map((sym) => (COMPANY_BY_SYMBOL.get(sym) || {}).code || sym);
+      if (missing.length) notes.push(`No forecast for ${missing.join(", ")} on this run.`);
+    }
+    els.forecastNote.hidden = notes.length === 0;
+    els.forecastNote.textContent = notes.join(" ");
+
+    els.forecastDisclaimer.hidden = !data || !data.model;
+    els.forecastDisclaimer.textContent =
+      data && data.model
+        ? `Method: ${data.model.method}. Data: ${data.source}.`
+        : "";
+  }
+
+  function openForecast() {
+    if (!els.forecastSidebar.hidden) return;
+    const active = document.activeElement;
+    state.forecastReturnFocus = active && active !== document.body ? active : null;
+    renderForecast();
+    els.forecastSidebar.hidden = false;
+    document.body.classList.add("forecast-open");
+    els.forecastBtn.setAttribute("aria-expanded", "true");
+    els.forecastClose.focus({ preventScroll: true });
+    loadForecast();
+    window.clearInterval(state.forecastTimer);
+    state.forecastTimer = window.setInterval(() => {
+      if (!els.forecastSidebar.hidden && !state.forecastLoading) loadForecast();
+    }, FORECAST_REFRESH_MS);
+  }
+
+  function closeForecast() {
+    if (els.forecastSidebar.hidden) return;
+    els.forecastSidebar.hidden = true;
+    document.body.classList.remove("forecast-open");
+    els.forecastBtn.setAttribute("aria-expanded", "false");
+    window.clearInterval(state.forecastTimer);
+    state.forecastTimer = 0;
+    state.forecastToken += 1;
+    state.forecastLoading = false;
+    const focus = state.forecastReturnFocus;
+    state.forecastReturnFocus = null;
+    if (focus && focus.isConnected && typeof focus.focus === "function") focus.focus({ preventScroll: true });
+    else els.forecastBtn.focus({ preventScroll: true });
   }
 
   /* ------------------------------------------------------------------------
@@ -2560,6 +2857,16 @@
       if (!state.reportsLoading) loadReports();
     });
 
+    els.forecastBtn.addEventListener("click", () => {
+      if (els.forecastSidebar.hidden) openForecast();
+      else closeForecast();
+    });
+    els.forecastClose.addEventListener("click", closeForecast);
+    els.forecastSidebar.querySelectorAll("[data-forecast-close]").forEach((node) => node.addEventListener("click", closeForecast));
+    els.forecastRefresh.addEventListener("click", () => {
+      if (!state.forecastLoading) loadForecast({ force: true });
+    });
+
     els.newsRefreshBtn.addEventListener("click", () => {
       if (!state.newsLoading) loadNews({ force: true });
     });
@@ -2635,6 +2942,14 @@
           event.preventDefault();
           els.craftIntro.focus({ preventScroll: true });
         }
+        return;
+      }
+      if (!els.forecastSidebar.hidden) {
+        if (event.key === "Escape") {
+          closeForecast();
+          return;
+        }
+        if (event.key === "Tab") trapFocus(event, els.forecastSidebar);
         return;
       }
       if (!els.reportsSidebar.hidden) {
