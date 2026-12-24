@@ -73,7 +73,7 @@
   const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 
   function chartPalette() {
-    return darkQuery && darkQuery.matches ? CHART_PALETTES.dark : CHART_PALETTES.light;
+    return document.documentElement.dataset.theme === "dark" ? CHART_PALETTES.dark : CHART_PALETTES.light;
   }
 
   function chartColor(selected) {
@@ -104,9 +104,6 @@
     snapshotAt: null,
     loading: false,
     modalReturnFocus: null,
-    craftTimer: 0,
-    craftToken: 0,
-    craftPendingSymbol: null,
     log: [], // newest first: { t, symbol, code, price, prev }
     logFilter: "all",
     logReturnFocus: null,
@@ -136,271 +133,8 @@
     modalNewsExpanded: false,
   };
 
-  const CRAFT_INTRO_MS = 700;
-  const CRAFT_SHOWCASE = {
-    "HAL.NS": {
-      kind: "hal",
-      product: "LCA Tejas Mk1A",
-      subtitle: "Light Combat Aircraft",
-      code: "01 / 05",
-      svg: `
-        <svg class="craft-svg craft-svg--hal" viewBox="0 0 420 170" fill="none" aria-hidden="true">
-          <g class="craft-streams">
-            <line x1="20" y1="30" x2="132" y2="30" class="craft-stream" />
-            <line x1="270" y1="42" x2="392" y2="42" class="craft-stream craft-stream--b" />
-            <line x1="40" y1="138" x2="170" y2="138" class="craft-stream craft-stream--c" />
-            <line x1="250" y1="128" x2="398" y2="128" class="craft-stream craft-stream--b" />
-            <line x1="12" y1="85" x2="84" y2="85" class="craft-stream" />
-            <line x1="348" y1="85" x2="412" y2="85" class="craft-stream craft-stream--c" />
-          </g>
-          <g class="craft-jet-body">
-            <g class="craft-ab">
-              <path d="M116 85 L68 77 L78 85 L68 93 Z" class="craft-flame-outer" />
-              <path d="M116 85 L84 80 L90 85 L84 90 Z" class="craft-flame-core" />
-              <polygon points="94,85 101,82 108,85 101,88" class="craft-diamond" />
-              <polygon points="78,85 83,83 88,85 83,87" class="craft-diamond craft-diamond--b" />
-            </g>
-            <!-- Compound-delta wing rails & fuselage (Tejas Mk1A dorsal blueprint) -->
-            <path d="M332 85 L302 81 L262 74 L240 73 L194 49 L144 22 L126 22 L134 62 L130 74 L118 76 L116 85 L118 94 L130 96 L134 108 L126 148 L144 148 L194 121 L240 97 L262 96 L302 89 Z" class="craft-hull" />
-            <!-- Wingtip missile rails -->
-            <line x1="120" y1="22" x2="156" y2="22" class="craft-line-strong" />
-            <line x1="120" y1="148" x2="156" y2="148" class="craft-line-strong" />
-            <!-- Intakes, elevon seams & fuselage panel lines -->
-            <path d="M250 74 C244 69 236 69 228 73 L228 77 L250 77 Z" class="craft-detail" />
-            <path d="M250 96 C244 101 236 101 228 97 L228 93 L250 93 Z" class="craft-detail" />
-            <line x1="138" y1="30" x2="146" y2="75" class="craft-detail-line" />
-            <line x1="138" y1="140" x2="146" y2="95" class="craft-detail-line" />
-            <line x1="164" y1="42" x2="164" y2="128" class="craft-detail-line craft-detail-line--faint" />
-            <line x1="128" y1="68" x2="188" y2="68" class="craft-detail-line craft-detail-line--faint" />
-            <line x1="128" y1="102" x2="188" y2="102" class="craft-detail-line craft-detail-line--faint" />
-            <!-- Bubble canopy & dorsal spine / vertical tailfin edge -->
-            <path d="M286 85 C276 79 258 79 246 85 C258 91 276 91 286 85 Z" class="craft-accent-fill" />
-            <line x1="244" y1="85" x2="118" y2="85" class="craft-line-strong" />
-            <line x1="332" y1="85" x2="348" y2="85" class="craft-detail-line" />
-          </g>
-        </svg>`,
-    },
-    "BEL.NS": {
-      kind: "bel",
-      product: "Rohini 3D Surveillance Radar",
-      subtitle: "Air Defence Radar Array",
-      code: "02 / 05",
-      svg: `
-        <svg class="craft-svg craft-svg--bel" viewBox="0 0 420 170" fill="none" aria-hidden="true">
-          <!-- Ground horizon -->
-          <line x1="24" y1="138" x2="396" y2="138" class="craft-horizon" />
-          <!-- Expanding EM radar wave arcs -->
-          <g class="craft-waves">
-            <path d="M226 30 A56 56 0 0 1 246 96" class="craft-wave craft-wave--1" />
-            <path d="M254 18 A88 88 0 0 1 278 112" class="craft-wave craft-wave--2" />
-            <path d="M284 8 A122 122 0 0 1 312 124" class="craft-wave craft-wave--3" />
-          </g>
-          <!-- Sweeping radar beam cone -->
-          <g class="craft-radar-cone">
-            <path d="M188 66 L360 22 L364 108 Z" class="craft-beam" />
-          </g>
-          <!-- Target acquisition blip -->
-          <g class="craft-target">
-            <circle cx="322" cy="54" r="10" class="craft-target-ring" />
-            <circle cx="322" cy="54" r="3.2" class="craft-accent-dot" />
-            <line x1="322" y1="39" x2="322" y2="45" class="craft-detail-line" />
-            <line x1="322" y1="63" x2="322" y2="69" class="craft-detail-line" />
-            <line x1="307" y1="54" x2="313" y2="54" class="craft-detail-line" />
-            <line x1="331" y1="54" x2="337" y2="54" class="craft-detail-line" />
-          </g>
-          <!-- Mobile radar carrier & pedestal -->
-          <g class="craft-radar-rig">
-            <!-- Stabilizers -->
-            <line x1="108" y1="128" x2="100" y2="138" class="craft-line-strong" />
-            <line x1="208" y1="128" x2="216" y2="138" class="craft-line-strong" />
-            <!-- Carrier chassis & armored cab -->
-            <path d="M106 126 L106 106 L124 106 L132 114 L144 114 L144 126 Z" class="craft-hull" />
-            <rect x="144" y="114" width="66" height="12" rx="1.5" class="craft-hull" />
-            <line x1="112" y1="112" x2="122" y2="112" class="craft-detail-line" />
-            <!-- Wheels -->
-            <circle cx="122" cy="131" r="6.5" class="craft-wheel" />
-            <circle cx="158" cy="131" r="6.5" class="craft-wheel" />
-            <circle cx="196" cy="131" r="6.5" class="craft-wheel" />
-            <!-- Azimuth pedestal tower -->
-            <path d="M162 114 L168 88 L186 88 L192 114 Z" class="craft-hull" />
-            <line x1="168" y1="100" x2="186" y2="100" class="craft-detail-line" />
-            <!-- Tilted planar phased-array antenna dish + IFF bar -->
-            <g class="craft-dish-head">
-              <path d="M170 40 L204 34 L214 82 L180 88 Z" class="craft-hull" />
-              <line x1="176" y1="52" x2="206" y2="46" class="craft-detail-line" />
-              <line x1="179" y1="64" x2="209" y2="58" class="craft-detail-line" />
-              <line x1="182" y1="76" x2="212" y2="70" class="craft-detail-line" />
-              <line x1="187" y1="37" x2="197" y2="85" class="craft-detail-line" />
-              <!-- IFF array bar -->
-              <path d="M166 28 L198 22 L200 28 L168 34 Z" class="craft-accent-fill" />
-              <line x1="183" y1="31" x2="185" y2="38" class="craft-line-strong" />
-              <!-- Backstay struts -->
-              <line x1="162" y1="68" x2="174" y2="62" class="craft-line-strong" />
-              <line x1="162" y1="68" x2="177" y2="88" class="craft-line-strong" />
-            </g>
-          </g>
-        </svg>`,
-    },
-    "BDL.NS": {
-      kind: "bdl",
-      product: "Akash SAM Missile",
-      subtitle: "Surface-to-Air Guided Missile",
-      code: "03 / 05",
-      svg: `
-        <svg class="craft-svg craft-svg--bdl" viewBox="0 0 420 170" fill="none" aria-hidden="true">
-          <!-- Intercept trajectory arc -->
-          <path d="M38 148 Q194 98 358 34" class="craft-traj" />
-          <!-- Target intercept reticle -->
-          <g class="craft-target craft-target--bdl">
-            <circle cx="358" cy="34" r="11" class="craft-target-ring" />
-            <circle cx="358" cy="34" r="3" class="craft-accent-dot" />
-            <line x1="358" y1="18" x2="358" y2="25" class="craft-detail-line" />
-            <line x1="358" y1="43" x2="358" y2="50" class="craft-detail-line" />
-            <line x1="342" y1="34" x2="349" y2="34" class="craft-detail-line" />
-            <line x1="367" y1="34" x2="374" y2="34" class="craft-detail-line" />
-          </g>
-          <!-- Akash SAM missile group -->
-          <g class="craft-missile-wrap" transform="translate(204 90) rotate(-22)">
-            <g class="craft-missile-body">
-              <!-- Booster plume & contrail -->
-              <path d="M-94 0 L-198 -10 L-176 0 L-198 10 Z" class="craft-smoke" />
-              <path d="M-94 0 L-144 -8 L-132 0 L-144 8 Z" class="craft-flame-outer" />
-              <path d="M-94 0 L-124 -4.5 L-118 0 L-124 4.5 Z" class="craft-flame-core" />
-              <!-- Aft cruciform steering tail fins -->
-              <polygon points="-58,-8 -84,-26 -90,-26 -88,-8" class="craft-hull" />
-              <polygon points="-58,8 -84,26 -90,26 -88,8" class="craft-hull" />
-              <!-- Iconic mid-body swept delta wings -->
-              <polygon points="34,-8 -2,-35 -12,-35 -10,-8" class="craft-hull" />
-              <polygon points="34,8 -2,35 -12,35 -10,8" class="craft-hull" />
-              <!-- Twin ramjet side air intakes (Akash hallmark) -->
-              <path d="M44,-8 L36,-14 L-32,-14 L-44,-8 Z" class="craft-detail" />
-              <path d="M44,8 L36,14 L-32,14 L-44,8 Z" class="craft-detail" />
-              <!-- Main cylindrical fuselage & ogive nosecone -->
-              <path d="M-94,-8 L60,-8 Q84,-7 102,0 Q84,7 60,8 L-94,8 Z" class="craft-hull" />
-              <!-- Nose seeker cone accent & stage bands -->
-              <path d="M72,-6.2 Q88,-4.5 102,0 Q88,4.5 72,6.2 Z" class="craft-accent-fill" />
-              <line x1="48" y1="-8" x2="48" y2="8" class="craft-detail-line" />
-              <line x1="-18" y1="-8" x2="-18" y2="8" class="craft-detail-line" />
-              <line x1="-54" y1="-8" x2="-54" y2="8" class="craft-detail-line" />
-              <line x1="-90" y1="0" x2="64" y2="0" class="craft-detail-line craft-detail-line--faint" />
-            </g>
-          </g>
-        </svg>`,
-    },
-    "MAZDOCK.NS": {
-      kind: "mazdock",
-      product: "Visakhapatnam-class Destroyer",
-      subtitle: "INS Visakhapatnam",
-      code: "04 / 05",
-      svg: `
-        <svg class="craft-svg craft-svg--mazdock" viewBox="0 0 420 170" fill="none" aria-hidden="true">
-          <!-- MF-STAR mast radar pulses -->
-          <g class="craft-mast-pulses">
-            <path d="M192 26 A20 20 0 0 1 226 26" class="craft-wave craft-wave--1" />
-            <path d="M178 16 A38 38 0 0 1 240 16" class="craft-wave craft-wave--2" />
-          </g>
-          <!-- Keel sonar ping arcs -->
-          <g class="craft-sonar">
-            <path d="M168 126 A56 26 0 0 0 256 126" class="craft-sonar-ring" />
-            <path d="M138 134 A88 34 0 0 0 286 134" class="craft-sonar-ring craft-sonar-ring--2" />
-          </g>
-          <!-- Visakhapatnam-class Stealth Destroyer (Project 15B) -->
-          <g class="craft-ship-body">
-            <!-- Stealth hull & flared raked bow -->
-            <path d="M48 118 L52 98 L104 98 L112 84 L152 84 L160 76 L246 76 L256 85 L278 85 L288 92 L370 96 L354 118 Z" class="craft-hull" />
-            <!-- Hangar & helideck recess aft -->
-            <rect x="96" y="88" width="22" height="10" class="craft-detail" />
-            <line x1="52" y1="98" x2="96" y2="98" class="craft-line-strong" />
-            <!-- Foredeck 76mm stealth gun turret -->
-            <path d="M300 93 L304 86 L316 86 L320 93 Z" class="craft-hull" />
-            <line x1="316" y1="88" x2="334" y2="85" class="craft-line-strong" />
-            <!-- VLS deck cell housing -->
-            <rect x="262" y="81" width="22" height="4" class="craft-accent-fill" />
-            <!-- Angled stealth bridge windows -->
-            <line x1="230" y1="82" x2="246" y2="82" class="craft-accent-line" />
-            <line x1="226" y1="86" x2="248" y2="86" class="craft-detail-line" />
-            <!-- Integrated main stealth mast (MF-STAR radar tower) -->
-            <path d="M192 76 L200 38 L220 38 L228 76 Z" class="craft-hull" />
-            <polygon points="205,46 215,46 218,56 202,56" class="craft-accent-fill" />
-            <line x1="210" y1="38" x2="210" y2="25" class="craft-line-strong" />
-            <circle cx="210" cy="24" r="2.2" class="craft-accent-dot" />
-            <!-- Twin slanted exhaust stacks -->
-            <path d="M156 76 L160 62 L176 62 L180 76 Z" class="craft-hull" />
-            <path d="M134 84 L138 68 L150 68 L154 84 Z" class="craft-hull" />
-            <!-- Aft secondary radar mast -->
-            <line x1="120" y1="84" x2="120" y2="56" class="craft-line-strong" />
-            <line x1="112" y1="62" x2="128" y2="62" class="craft-line-strong" />
-            <!-- Hull stealth knuckle crease -->
-            <line x1="56" y1="106" x2="360" y2="104" class="craft-detail-line craft-detail-line--faint" />
-          </g>
-          <!-- Animated ocean waterline & bow wake -->
-          <g class="craft-waves-sea">
-            <line x1="16" y1="118" x2="404" y2="118" class="craft-horizon craft-horizon--strong" />
-            <line x1="24" y1="125" x2="164" y2="125" class="craft-wake" />
-            <line x1="196" y1="125" x2="380" y2="125" class="craft-wake craft-wake--b" />
-            <line x1="58" y1="132" x2="256" y2="132" class="craft-wake craft-wake--b" />
-          </g>
-        </svg>`,
-    },
-    "COCHINSHIP.NS": {
-      kind: "cochinship",
-      product: "INS Vikrant (IAC-1)",
-      subtitle: "Indigenous Aircraft Carrier",
-      code: "05 / 05",
-      svg: `
-        <svg class="craft-svg craft-svg--cochinship" viewBox="0 0 420 170" fill="none" aria-hidden="true">
-          <!-- Launching carrier jet arcing off the ski-jump bow -->
-          <g class="craft-carrier-jet">
-            <path d="M294 84 Q332 76 376 42" class="craft-traj" />
-            <g transform="translate(294 84)">
-              <g class="craft-deck-jet">
-                <path d="M-26 0 L-4 -3.5 L6 0 L-4 3.5 Z" class="craft-flame-core" />
-                <path d="M12 0 L2 -2.2 L-6 -7 L-9 -7 L-6 -1.5 L-11 -1.5 L-11 1.5 L-6 1.5 L-9 7 L-6 7 L2 2.2 Z" class="craft-accent-fill" />
-              </g>
-            </g>
-          </g>
-          <!-- INS Vikrant Aircraft Carrier hull & ski-jump bow -->
-          <g class="craft-ship-body">
-            <!-- Massive hull + signature 14° upturned STOBAR ski-jump ramp -->
-            <path d="M40 118 L34 102 L44 96 L278 96 Q324 94 374 74 L370 84 L356 102 L344 118 Z" class="craft-hull" />
-            <!-- Starboard island superstructure & dual radar masts -->
-            <path d="M162 96 L166 74 L214 74 L220 96 Z" class="craft-hull" />
-            <rect x="174" y="62" width="32" height="12" class="craft-hull" />
-            <line x1="184" y1="67" x2="202" y2="67" class="craft-accent-line" />
-            <path d="M180 62 L182 40 L188 40 L190 62 Z" class="craft-hull" />
-            <line x1="176" y1="45" x2="194" y2="45" class="craft-line-strong" />
-            <line x1="202" y1="62" x2="202" y2="44" class="craft-line-strong" />
-            <line x1="196" y1="48" x2="208" y2="48" class="craft-line-strong" />
-            <!-- Flight deck markings & aircraft elevator line -->
-            <line x1="48" y1="96" x2="278" y2="96" class="craft-line-strong" />
-            <path d="M278 96 Q324 94 374 74" class="craft-accent-line" />
-            <line x1="56" y1="106" x2="348" y2="106" class="craft-detail-line craft-detail-line--faint" />
-            <rect x="112" y="101" width="24" height="6" class="craft-detail" />
-            <rect x="234" y="101" width="22" height="6" class="craft-detail" />
-          </g>
-          <!-- Animated ocean waterline & bow wake -->
-          <g class="craft-waves-sea">
-            <line x1="14" y1="118" x2="406" y2="118" class="craft-horizon craft-horizon--strong" />
-            <line x1="26" y1="125" x2="188" y2="125" class="craft-wake" />
-            <line x1="210" y1="125" x2="386" y2="125" class="craft-wake craft-wake--b" />
-            <line x1="72" y1="132" x2="300" y2="132" class="craft-wake craft-wake--b" />
-          </g>
-        </svg>`,
-    },
-  };
-  const reducedMotionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
-  const RADAR_PERIOD_S = 5.6;
-  const RADAR_LAYOUT = [
-    { symbol: "HAL.NS", label: "HAL", angle: 38, radius: 34, side: "left" },
-    { symbol: "BEL.NS", label: "BEL", angle: 118, radius: 24, side: "left" },
-    { symbol: "BDL.NS", label: "BDL", angle: 196, radius: 35, side: "right" },
-    { symbol: "MAZDOCK.NS", label: "MZD", angle: 262, radius: 29, side: "right" },
-    { symbol: "COCHINSHIP.NS", label: "CSL", angle: 320, radius: 36, side: "right" },
-  ];
-
   const els = {};
   const rowEls = {};
-  const radarEls = {};
   let compareToken = 0;
   let chartUid = 0;
   let activeApiBase = "http://127.0.0.1:8000";
@@ -446,11 +180,6 @@
     return nf0.format(value);
   }
 
-  function fmt52(low, high) {
-    if (low == null || high == null) return "—";
-    return `₹${nf0.format(low)} – ${nf0.format(high)}`;
-  }
-
   function signClass(value) {
     if (value == null || !isFinite(value) || Math.abs(value) < 0.005) return "flat";
     return value > 0 ? "up" : "down";
@@ -479,7 +208,7 @@
 
   function tipTimeLabel(timestamp, range) {
     if (!timestamp) return "—";
-    if (range === "1d") {
+    if (range === "1d" || range === "5d") {
       return `${dateShortFmt.format(timestamp)} · ${timeFmt.format(timestamp)} IST`;
     }
     return dateFmt.format(timestamp);
@@ -526,14 +255,14 @@
     const ids = [
       "feedBadge", "feedBadgeText", "marketBadge", "marketBadgeText",
       "istClock", "refreshBtn", "updatedText", "feedNotice", "feedNoticeText", "retryBtn",
-      "sumAvg", "sumAvgSub", "sumBreadth", "sumBreadthBar", "sumBreadthSub",
+      "sumAvg", "sumAvgSub", "sumBreadth", "sumBreadthBar",
       "sumGain", "sumGainSub", "sumLoss", "sumLossSub",
-      "radarContacts", "radarStatus",
+      "sessionDate", "avgChart", "sumGainCode", "sumLossCode", "bestBtn", "worstBtn",
+      "mobileSort", "listFilter", "emptyList", "exportBtn", "themeBtn",
       "cards", "compareTabs", "compareChart", "compareLegend", "compareHint", "footerUpdated",
       "modal", "modalClose", "modalTitle", "modalMeta", "modalDesc", "modalFocus",
       "modalPrice", "modalChip", "modalUpdated", "rangeTabs", "modalChart", "modalStats",
       "modalNse", "modalYahoo",
-      "craftIntro", "craftIntroMeta", "craftIntroStatus", "craftIntroStage", "craftIntroCompany", "craftIntroProduct", "craftIntroBar",
       "modalNewsMeta", "modalNewsList", "modalNewsEmpty", "modalNewsMore",
       "newsFilters", "newsRefreshBtn", "newsList", "newsEmpty", "newsFoot", "newsMeta", "newsMoreBtn",
       "logBtn", "logSidebar", "logClose", "logEyebrow", "logClear", "logFilters", "logList", "logEmpty",
@@ -551,6 +280,140 @@
      Watchlist
      ------------------------------------------------------------------------ */
 
+  function readPreference(key, fallback) {
+    try {
+      return JSON.parse(localStorage.getItem("defence-watch:" + key)) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function savePreference(key, value) {
+    try {
+      localStorage.setItem("defence-watch:" + key, JSON.stringify(value));
+    } catch {
+      // Preferences still work for this tab if browser storage is disabled.
+    }
+  }
+
+  const savedStars = readPreference("stars", []);
+  const favourites = new Set(Array.isArray(savedStars) ? savedStars : []);
+  let favouritesOnly = false;
+  let sortKey = "";
+  let direction = 1;
+
+  function visibleCompanies() {
+    const rows = COMPANIES.filter(c => !favouritesOnly || favourites.has(c.symbol));
+    if (!sortKey) return rows;
+    return rows.sort((a, b) => {
+      if (sortKey === "name") return direction * a.name.localeCompare(b.name);
+      const x = state.quotes[a.symbol]?.meta?.[sortKey];
+      const y = state.quotes[b.symbol]?.meta?.[sortKey];
+      if (x == null || y == null) return Number(x == null) - Number(y == null);
+      return direction * (x - y);
+    });
+  }
+
+  function refreshList() {
+    const rows = visibleCompanies();
+    const active = document.activeElement;
+    const ordered = rows.map(c => rowEls[c.symbol]);
+    if (ordered.length !== els.cards.children.length ||
+        ordered.some((row, i) => row !== els.cards.children[i])) {
+      els.cards.replaceChildren(...ordered);
+      if (els.cards.contains(active)) active.focus({ preventScroll: true });
+    }
+    els.emptyList.hidden = rows.length > 0;
+    els.exportBtn.disabled = !rows.some(c => state.quotes[c.symbol]?.meta?.price != null);
+    for (const button of els.listFilter.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(favouritesOnly === (button.dataset.filter === "starred")));
+    }
+    for (const button of document.querySelectorAll("[data-sort]")) {
+      const selected = sortKey === button.dataset.sort;
+      const order = direction === 1 ? "ascending" : "descending";
+      button.dataset.order = selected ? order : "";
+      button.setAttribute("aria-label", button.textContent + (selected ? ", sorted " + order : ", sort"));
+    }
+  }
+
+  function setupStar(button, company) {
+    const paint = () => {
+      const on = favourites.has(company.symbol);
+      button.setAttribute("aria-pressed", String(on));
+      button.setAttribute("aria-label", "Favourite " + company.name);
+      button.title = on ? "Remove from favourites" : "Add to favourites";
+    };
+    paint();
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      if (favourites.has(company.symbol)) favourites.delete(company.symbol);
+      else favourites.add(company.symbol);
+      savePreference("stars", [...favourites]);
+      paint();
+      refreshList();
+      if (!button.isConnected) els.listFilter.querySelector('[aria-pressed="true"]').focus();
+    });
+  }
+
+  function exportCSV() {
+    const rows = [["Symbol", "Company", "Price INR", "Change INR", "Change %", "Previous close",
+      "Day low", "Day high", "52-week low", "52-week high", "Volume", "Quote time UTC", "Source status"]];
+    for (const company of visibleCompanies()) {
+      const quote = state.quotes[company.symbol];
+      const m = quote?.meta || {};
+      const stamp = m.marketTime ? new Date(m.marketTime * 1000).toISOString() : "";
+      const source = !quote ? "unavailable" : quote.snapshot ? "snapshot" :
+        state.mode === "stale" || quote.missed ? "last available" : "feed";
+      rows.push([company.code, company.name, m.price, m.change, m.changePct, m.previousClose,
+        m.dayLow, m.dayHigh, m.fiftyTwoWeekLow, m.fiftyTwoWeekHigh, m.volume, stamp, source]);
+    }
+    const csv = rows.map(row => row.map(v => '"' + String(v ?? "").replaceAll('"', '""') + '"').join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "defence-watch-" + dayKeyFmt.format(new Date()) + ".csv";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function bindList() {
+    els.exportBtn.addEventListener("click", exportCSV);
+    els.listFilter.addEventListener("click", event => {
+      const button = event.target.closest("button[data-filter]");
+      if (!button) return;
+      favouritesOnly = button.dataset.filter === "starred";
+      refreshList();
+    });
+    for (const button of document.querySelectorAll("[data-sort]")) {
+      button.addEventListener("click", () => {
+        const key = button.dataset.sort;
+        direction = sortKey === key ? -direction : key === "name" ? 1 : -1;
+        sortKey = key;
+        els.mobileSort.value = sortKey + ":" + direction;
+        refreshList();
+      });
+    }
+    els.mobileSort.addEventListener("change", () => {
+      const [key, order] = els.mobileSort.value.split(":");
+      sortKey = key;
+      direction = Number(order) || 1;
+      refreshList();
+    });
+    refreshList();
+  }
+
+  function renderRange(cell, low, high, price) {
+    const track = cell.querySelector(".range-track");
+    const valid = Number.isFinite(low) && Number.isFinite(high) && high >= low;
+    track.hidden = !valid;
+    cell.title = "";
+    cell.querySelector(".range").textContent = valid ? `${nf2.format(low)} – ${nf2.format(high)}` : "—";
+    if (!valid) return;
+    const position = high > low ? clamp((price - low) / (high - low), 0, 1) : 0.5;
+    track.style.setProperty("--position", position * 100 + "%");
+    cell.title = fmtPrice(low) + " – " + fmtPrice(high);
+  }
+
   function buildWatchlist() {
     const fragment = document.createDocumentFragment();
 
@@ -563,6 +426,9 @@
 
       row.innerHTML = `
         <div class="row__company">
+          <button type="button" class="star">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z"/></svg>
+          </button>
           <button class="row__open" type="button">
             <span class="row__name"></span>
             <span class="row__meta">
@@ -571,20 +437,19 @@
             </span>
           </button>
         </div>
-        <div class="cell cell--price"><span class="row__price">—</span></div>
+        <div class="cell cell--price"><span class="row__price">—</span><small class="quote-note"></small></div>
         <div class="cell cell--change">
           <span class="change change--flat">—</span>
           <span class="row__abs">—</span>
         </div>
         <div class="cell cell--spark"><span class="spark-wrap"></span></div>
-        <div class="cell cell--range">
-          <span class="range"><span class="row__day-low">—</span><span class="range__sep">–</span><span class="row__day-high">—</span></span>
-        </div>
-        <div class="cell cell--w52"><span class="row__w52">—</span></div>
+        <div class="cell cell--range"><span class="range"></span><div class="range-track" hidden></div></div>
+        <div class="cell cell--w52"><span class="range"></span><div class="range-track" hidden></div></div>
         <div class="cell cell--vol"><span class="row__vol">—</span></div>`;
 
       row.querySelector(".row__name").textContent = company.name;
 
+      setupStar(row.querySelector(".star"), company);
       const open = () => openModal(company.symbol);
       row.addEventListener("click", open);
       row.querySelector(".row__open").addEventListener("click", (event) => {
@@ -614,7 +479,7 @@
       if (price == null) return;
 
       // Record a log entry whenever consecutive live observations disagree.
-      const live = state.mode === "live" || state.mode === "stale";
+      const live = state.mode === "live" && !quote.missed && !quote.snapshot;
       const previousObservation = state.observed[company.symbol];
       if (live && previousObservation?.live && Math.abs(price - previousObservation.price) > 0.001) {
         recordPriceChange(company, price, previousObservation.price);
@@ -630,6 +495,7 @@
       const priceEl = row.querySelector(".row__price");
       const lastPrice = row.dataset.lastPrice ? Number(row.dataset.lastPrice) : null;
       priceEl.textContent = fmtPrice(price);
+      row.querySelector(".quote-note").textContent = quote.missed ? (quote.snapshot ? "Saved" : "Last known") : "";
 
       if (flash && lastPrice != null && Math.abs(price - lastPrice) > 0.001 && !document.hidden) {
         priceEl.classList.remove("is-flash-up", "is-flash-down");
@@ -650,9 +516,8 @@
       spark.className = `spark-wrap ${tone}`;
       spark.innerHTML = sparklineSvg(points);
 
-      row.querySelector(".row__day-low").textContent = fmtPrice(meta.dayLow);
-      row.querySelector(".row__day-high").textContent = fmtPrice(meta.dayHigh);
-      row.querySelector(".row__w52").textContent = fmt52(meta.fiftyTwoWeekLow, meta.fiftyTwoWeekHigh);
+      renderRange(row.querySelector(".cell--range"), meta.dayLow, meta.dayHigh, price);
+      renderRange(row.querySelector(".cell--w52"), meta.fiftyTwoWeekLow, meta.fiftyTwoWeekHigh, price);
       row.querySelector(".row__vol").textContent = fmtVol(meta.volume);
     });
 
@@ -1517,7 +1382,7 @@
         els.newsEmpty.textContent = "Loading latest company news…";
       } else if (state.newsError && !all.length) {
         els.newsEmpty.textContent =
-          "Could not load recent news. Make sure server.py is running and reachable, then press Refresh.";
+          "News unavailable. Use the refresh button to try again.";
       } else if (all.length) {
         const selected = company(filter);
         els.newsEmpty.textContent = `No recent headlines found for ${selected ? selected.name : "this company"}.`;
@@ -1690,37 +1555,53 @@
     el.textContent = text;
   }
 
-  function updateSummary() {
-    const rows = [];
-    for (const company of COMPANIES) {
-      const meta = state.quotes[company.symbol]?.meta;
-      if (meta && meta.changePct != null) rows.push({ company, pct: meta.changePct });
+  function averageSeries(rows) {
+    // Only average timestamps shared by every constituent, so weights stay constant.
+    const buckets = new Map();
+    for (const { quote } of rows) {
+      const base = quote.meta.previousClose;
+      if (!base) return [];
+      for (const [time, price] of quote.series["1d"] || []) {
+        const bucket = buckets.get(time) || { count: 0, sum: 0 };
+        bucket.count++;
+        bucket.sum += (price / base - 1) * 100;
+        buckets.set(time, bucket);
+      }
     }
-    if (!rows.length) return;
+    return [...buckets].filter(([, b]) => b.count === rows.length)
+      .map(([time, b]) => [time, b.sum / rows.length]);
+  }
 
-    const average = rows.reduce((sum, row) => sum + row.pct, 0) / rows.length;
+  function updateSummary() {
+    const rows = COMPANIES.map(company => ({ company, quote: state.quotes[company.symbol] }))
+      .filter(({ quote }) => Number.isFinite(quote?.meta?.changePct) && !quote.missed)
+      .map(row => ({ ...row, pct: nearZero(row.quote.meta.changePct) }))
+      .sort((a, b) => b.pct - a.pct);
+    const times = rows.map(r => r.quote.meta.marketTime).filter(Boolean);
+    els.sessionDate.textContent = times.length ? dateShortFmt.format(Math.max(...times) * 1000) : "";
+    const average = rows.length ? rows.reduce((sum, r) => sum + r.pct, 0) / rows.length : null;
     setSummaryValue(els.sumAvg, fmtPct(average), signClass(average));
-    els.sumAvgSub.textContent = `${rows.filter((r) => r.pct > 0).length} up · ${rows.filter((r) => r.pct < 0).length} down · equal weight`;
+    els.sumAvgSub.textContent = "Equal-weight average · " + rows.length + (rows.length === 1 ? " stock" : " stocks");
+    els.avgChart.className = signClass(average);
+    els.avgChart.innerHTML = sparklineSvg(averageSeries(rows));
 
-    const up = rows.filter((r) => r.pct > 0).length;
-    const down = rows.filter((r) => r.pct < 0).length;
-    els.sumBreadth.innerHTML =
-      `<span class="${up ? "up" : "flat"}">${up}</span><small>/</small><span class="${down ? "down" : "flat"}">${down}</span>`;
-    const total = up + down;
-    els.sumBreadthBar.querySelector(".breadth__up").style.width = total ? `${(up / total) * 100}%` : "50%";
-    els.sumBreadthBar.querySelector(".breadth__down").style.width = total ? `${(down / total) * 100}%` : "50%";
-    els.sumBreadthSub.textContent = total ? `${up} advancing · ${down} declining` : "No movement today";
+    const up = rows.filter(r => r.pct > 0).length;
+    const down = rows.filter(r => r.pct < 0).length;
+    const flat = rows.length - up - down;
+    els.sumBreadth.innerHTML = `<span class="up">${up} advancing</span>` +
+      (flat ? `<span>${flat} flat</span>` : "") + `<span class="down">${down} declining</span>`;
+    els.sumBreadthBar.innerHTML = rows.map(r => `<span class="${signClass(r.pct)}"></span>`).join("");
 
-    const sorted = [...rows].sort((a, b) => b.pct - a.pct);
-    const top = sorted[0];
-    const bottom = sorted[sorted.length - 1];
-
-    setSummaryValue(els.sumGain, `${top.company.code} ${fmtPct(top.pct)}`, signClass(top.pct));
-    els.sumGainSub.textContent = top.pct > 0 ? top.company.name : "Least decline today";
-
-    setSummaryValue(els.sumLoss, `${bottom.company.code} ${fmtPct(bottom.pct)}`, signClass(bottom.pct));
-    els.sumLossSub.textContent =
-      bottom.pct < 0 ? bottom.company.name : bottom.pct === 0 ? "Unchanged today" : "Least gain today";
+    function setMover(button, label, code, value, row, positive) {
+      const active = row && (positive ? row.pct > 0 : row.pct < 0);
+      label.textContent = positive ? "Top gainer" : "Top loser";
+      button.disabled = !active;
+      button.dataset.symbol = active ? row.company.symbol : "";
+      code.textContent = active ? row.company.code : "";
+      setSummaryValue(value, active ? fmtPct(row.pct) : "—", active ? signClass(row.pct) : "flat");
+    }
+    setMover(els.bestBtn, els.sumGainSub, els.sumGainCode, els.sumGain, rows[0], true);
+    setMover(els.worstBtn, els.sumLossSub, els.sumLossCode, els.sumLoss, rows.at(-1), false);
   }
 
   /* ------------------------------------------------------------------------
@@ -1746,13 +1627,13 @@
     let footer = "—";
 
     if (state.mode === "live" && state.lastLiveAt) {
-      header = `Live · updated ${timeAgo(state.lastLiveAt)}`;
+      header = `Synced ${timeAgo(state.lastLiveAt)} · Quotes may be delayed`;
       footer = `Last sync ${timeFmt.format(new Date(state.lastLiveAt))} IST · auto-refresh every 30s`;
     } else if (state.mode === "stale" && state.lastLiveAt) {
-      header = `Last update ${timeAgo(state.lastLiveAt)} · reconnecting`;
+      header = `Last update ${timeAgo(state.lastLiveAt)} · Retry every 30s`;
       footer = `Feed interrupted · last sync ${timeFmt.format(new Date(state.lastLiveAt))} IST`;
     } else if (state.mode === "snapshot") {
-      header = "Saved snapshot · live feed offline";
+      header = (state.snapshotAt ? fmtStamp(state.snapshotAt) + " · " : "") + (state.loading ? "Connecting…" : "Feed offline");
       footer = state.snapshotAt ? `Saved snapshot ${fmtStamp(state.snapshotAt)}` : "Saved snapshot data";
     } else if (state.mode === "error") {
       header = "No quote data";
@@ -1796,98 +1677,13 @@
   }
 
   /* ------------------------------------------------------------------------
-     Rendering
+     Dashboard
      ------------------------------------------------------------------------ */
-
-  /* ------------------------------------------------------------------------
-     Live tactical radar
-     ------------------------------------------------------------------------ */
-
-  function buildRadar() {
-    if (!els.radarContacts) return;
-    const fragment = document.createDocumentFragment();
-
-    for (const slot of RADAR_LAYOUT) {
-      const selected = company(slot.symbol);
-      if (!selected) continue;
-
-      const rad = (slot.angle * Math.PI) / 180;
-      const x = 50 + slot.radius * Math.sin(rad);
-      const y = 50 - slot.radius * Math.cos(rad);
-      const delay = (slot.angle / 360 - 1) * RADAR_PERIOD_S;
-
-      const blip = document.createElement("button");
-      blip.type = "button";
-      blip.className = "radar__blip";
-      blip.dataset.symbol = slot.symbol;
-      blip.dataset.tone = "flat";
-      blip.dataset.labelSide = slot.side;
-      blip.style.left = `${x.toFixed(2)}%`;
-      blip.style.top = `${y.toFixed(2)}%`;
-      blip.style.setProperty("--ping-delay", `${delay.toFixed(2)}s`);
-      blip.setAttribute("aria-label", `${selected.name} — open details`);
-
-      const ping = document.createElement("span");
-      ping.className = "radar__blip-ping";
-      ping.setAttribute("aria-hidden", "true");
-
-      const dot = document.createElement("span");
-      dot.className = "radar__blip-dot";
-      dot.setAttribute("aria-hidden", "true");
-
-      const code = document.createElement("span");
-      code.className = "radar__blip-code";
-      code.setAttribute("aria-hidden", "true");
-      code.textContent = slot.label;
-
-      const tip = document.createElement("span");
-      tip.className = "radar__blip-tip";
-      tip.textContent = `${selected.code} —`;
-
-      blip.append(ping, dot, code, tip);
-      blip.addEventListener("click", () => openModal(slot.symbol));
-
-      radarEls[slot.symbol] = { blip, tip, selected };
-      fragment.appendChild(blip);
-    }
-
-    els.radarContacts.appendChild(fragment);
-  }
-
-  function updateRadar() {
-    if (!els.radarContacts) return;
-    let up = 0;
-    let down = 0;
-    let seen = 0;
-
-    for (const slot of RADAR_LAYOUT) {
-      const ref = radarEls[slot.symbol];
-      if (!ref) continue;
-      const meta = state.quotes[slot.symbol]?.meta;
-      const pct = meta?.changePct;
-      const tone = signClass(pct);
-
-      ref.blip.dataset.tone = tone;
-      if (pct != null && isFinite(pct)) {
-        seen += 1;
-        if (tone === "up") up += 1;
-        else if (tone === "down") down += 1;
-      }
-
-      const pctText = pct != null && isFinite(pct) ? fmtPct(pct) : "—";
-      ref.tip.textContent = `${ref.selected.code} ${pctText}`;
-      ref.blip.setAttribute("aria-label", `${ref.selected.name} (${pctText}) — open details`);
-    }
-
-    if (els.radarStatus) {
-      els.radarStatus.textContent = seen ? `TAC-RADAR · ${up} UP / ${down} DN` : "TAC-RADAR · 5 TRACKS";
-    }
-  }
 
   function renderAll({ flash = false } = {}) {
     updateCards({ flash });
     updateSummary();
-    updateRadar();
+    refreshList();
     updateUpdatedText();
   }
 
@@ -1899,7 +1695,7 @@
     for (const company of COMPANIES) {
       const entry = snapshot.quotes[company.symbol];
       if (!entry || !entry.meta || !entry.series) continue;
-      state.quotes[company.symbol] = { meta: entry.meta, series: entry.series };
+      state.quotes[company.symbol] = { meta: entry.meta, series: entry.series, snapshot: true };
       found += 1;
     }
     if (!found) return false;
@@ -1952,13 +1748,14 @@
     return { meta: entry.meta, points };
   }
 
-  async function ensureRange(range, force = false) {
-    const cached = state.rangeCache[range];
-    const maxAge = cached?.fallback ? 60000 : 25000;
-    if (!force && cached && Date.now() - cached.at < maxAge) return cached.quotes;
-
+  async function fetchComparison(range) {
+    const prior = state.rangeCache[range];
     try {
       const data = await apiQuotes(range);
+      // A newer session refresh takes precedence over an in-flight chart request.
+      if (range === "1d" && state.rangeCache[range] !== prior && state.rangeCache[range]?.complete) {
+        return state.rangeCache[range].quotes;
+      }
       const quotes = {};
       for (const [symbol, quote] of Object.entries(data.quotes || {})) {
         const points = quote.series?.[range] || [];
@@ -1966,21 +1763,26 @@
         quotes[symbol] = { meta: quote.meta, points };
         const existing = state.quotes[symbol] || {};
         state.quotes[symbol] = {
-          meta: existing.meta || quote.meta,
+          ...existing, meta: existing.meta || quote.meta,
           series: { ...(existing.series || {}), [range]: points },
         };
       }
       if (!Object.keys(quotes).length) throw new Error("No quotes returned");
-      state.rangeCache[range] = { quotes, at: Date.now(), fallback: false };
+      state.rangeCache[range] = { quotes, complete: true, at: Date.now(), fallback: false, stale: data.stale };
       return quotes;
     } catch (error) {
+      const latest = state.rangeCache[range];
+      if (latest?.complete && !latest.fallback) {
+        if (latest === prior) latest.stale = true;
+        return latest.quotes;
+      }
       const quotes = {};
       for (const company of COMPANIES) {
         const snapshot = snapshotQuote(company.symbol, range);
         if (snapshot) quotes[company.symbol] = snapshot;
       }
       if (Object.keys(quotes).length) {
-        state.rangeCache[range] = { quotes, at: Date.now(), fallback: true };
+        state.rangeCache[range] = { quotes, complete: true, at: Date.now(), fallback: true };
         return quotes;
       }
       throw error;
@@ -2002,15 +1804,16 @@
       const points = quote?.series?.[range] || [];
       if (!quote?.meta || points.length < 2) throw new Error("No chart data");
 
-      const entry = { meta: quote.meta, points };
-      const target = bucket && !bucket.fallback ? bucket : { quotes: {}, at: Date.now(), fallback: false };
+      const entry = { meta: quote.meta, points, stale: data.stale };
+      const current = state.rangeCache[range];
+      const target = current && !current.fallback ? current : { quotes: {}, at: Date.now(), fallback: false };
       target.quotes[symbol] = entry;
-      target.at = Date.now();
+      if (!target.complete) target.at = Date.now();
       state.rangeCache[range] = target;
 
       const existing = state.quotes[symbol] || {};
       state.quotes[symbol] = {
-        meta: existing.meta || quote.meta,
+        ...existing, meta: existing.meta || quote.meta,
         series: { ...(existing.series || {}), [range]: points },
       };
       return entry;
@@ -2033,41 +1836,46 @@
     state.lastAttemptAt = Date.now();
     els.refreshBtn.classList.add("is-loading");
     els.refreshBtn.disabled = true;
+    updateUpdatedText();
 
     try {
       const data = await apiQuotes("1d");
       const incoming = data.quotes || {};
-      let updated = 0;
+      const updated = new Set();
 
       for (const [symbol, quote] of Object.entries(incoming)) {
         const points = quote.series?.["1d"] || [];
         if (!quote.meta || points.length < 2) continue;
         const existing = state.quotes[symbol] || {};
         state.quotes[symbol] = { meta: quote.meta, series: { ...(existing.series || {}), "1d": points } };
-        updated += 1;
+        updated.add(symbol);
       }
 
-      if (!updated) throw new Error("No usable quotes in response");
+      if (!updated.size) throw new Error("No usable quotes in response");
 
       const cache = {};
       for (const company of COMPANIES) {
         const quote = state.quotes[company.symbol];
         const points = quote?.series?.["1d"];
-        if (quote?.meta && points?.length) cache[company.symbol] = { meta: quote.meta, points };
+        if (quote) quote.missed = !updated.has(company.symbol);
+        if (updated.has(company.symbol) && quote?.meta && points?.length) cache[company.symbol] = { meta: quote.meta, points };
       }
-      state.rangeCache["1d"] = { quotes: cache, at: Date.now(), fallback: false };
+      state.rangeCache["1d"] = { quotes: cache, complete: true, at: Date.now(), fallback: false, stale: data.stale };
 
-      state.mode = "live";
-      const parsed = Date.parse(data.fetchedAt);
+      state.mode = data.stale ? "stale" : "live";
+      const parsed = Date.parse(data.dataTime || data.fetchedAt);
       state.lastLiveAt = Number.isFinite(parsed) ? parsed : Date.now();
 
       hideNotice();
-      setFeed("live", "Live feed");
+      if (data.stale) setFeed("stale", "Cached quotes");
+      else setFeed("live", "Feed connected");
       renderAll({ flash: true });
       refreshOpenModal();
 
-      if (data.errors && Object.keys(data.errors).length) {
-        showNotice("Some quotes could not refresh. Showing the last available values and retrying automatically.");
+      if (state.compareRange === "1d") loadCompare("1d");
+      if (updated.size < COMPANIES.length) {
+        setFeed("stale", data.stale ? "Partial · cached" : "Partial feed");
+        showNotice("Some quotes are unavailable. The session overview includes only refreshed stocks.");
       }
     } catch (error) {
       handleFeedError(error);
@@ -2080,22 +1888,23 @@
   }
 
   function handleFeedError(error) {
-    const hasData = COMPANIES.some((company) => state.quotes[company.symbol]?.meta);
+    const hasData = COMPANIES.some((company) => state.quotes[company.symbol]?.snapshot);
 
-    if (state.mode === "live") {
+    if (state.mode === "live" || state.mode === "stale") {
       state.mode = "stale";
+      if (state.compareRange === "1d" && state.rangeCache["1d"]) loadCompare("1d");
+      if (state.activeSymbol) updateModalQuote();
       setFeed("error", "Reconnecting");
       const stamp = state.lastLiveAt ? `${timeFmt.format(new Date(state.lastLiveAt))} IST` : "the last update";
       showNotice(`Live feed interrupted — showing the last update from ${stamp}. Retrying automatically.`);
     } else if (hasData) {
       state.mode = "snapshot";
       setFeed("snapshot", "Saved snapshot");
-      const stamp = state.snapshotAt ? fmtStamp(state.snapshotAt) : "an earlier session";
-      showNotice(`Live feed unreachable — showing the saved snapshot from ${stamp}. Run start.bat for live NSE quotes, then press Retry.`);
+      hideNotice();
     } else {
       state.mode = "error";
       setFeed("error", "Feed offline");
-      showNotice("Could not load quotes. Start the local server with start.bat (or python server.py), then press Retry.");
+      showNotice("Quotes unavailable. Check your connection or try again later.");
     }
 
     updateUpdatedText();
@@ -2105,7 +1914,7 @@
   function manualRefresh() {
     if (state.loading) return;
     loadLive();
-    loadCompare(state.compareRange, true);
+    if (state.compareRange !== "1d" || !state.rangeCache["1d"]) loadCompare(state.compareRange, true);
     if (!state.newsLoading && (state.newsError || Date.now() - (state.newsFetchedAt || 0) >= 60000)) {
       loadNews({ force: true });
     }
@@ -2115,50 +1924,76 @@
      Relative performance
      ------------------------------------------------------------------------ */
 
+  const hiddenSeries = new Set();
+
+  function displayComparison(quotes, range, source) {
+    const built = [];
+    for (const company of COMPANIES) {
+      const points = quotes[company.symbol]?.points;
+      if (!points || points.length < 2) continue;
+      const base = points[0][1];
+      if (!base) continue;
+      const last = points.at(-1)[1];
+      built.push({
+        symbol: company.symbol,
+        code: company.code,
+        color: chartColor(company),
+        points: points.map(([timestamp, value]) => [timestamp, (value / base - 1) * 100]),
+        raw: points,
+        base,
+        pct: (last / base - 1) * 100,
+      });
+    }
+    if (!built.length) return false;
+    state.compareSeries = built;
+    if (built.every(s => hiddenSeries.has(s.symbol))) hiddenSeries.clear();
+    drawCompare();
+    renderCompareLegend();
+    const start = Math.min(...built.map(s => s.points[0][0]));
+    const end = Math.max(...built.map(s => s.points.at(-1)[0]));
+    const sameYear = dayKeyFmt.format(start).slice(0, 4) === dayKeyFmt.format(end).slice(0, 4);
+    const from = sameYear ? dateShortFmt.format(start) : dateFmt.format(start);
+    const dates = range === "1d" ? dateFmt.format(start) : from + " – " + dateFmt.format(end);
+    const partial = built.length < COMPANIES.length ? " · " + built.length + " of " + COMPANIES.length : "";
+    els.compareHint.textContent = "Return from first price · " + dates + source + partial;
+    return true;
+  }
+
   async function loadCompare(range = state.compareRange, force = false) {
     const token = ++compareToken;
+    if (range !== state.compareRange) state.compareSeries = [];
     state.compareRange = range;
 
     for (const button of els.compareTabs.querySelectorAll("button")) {
       button.setAttribute("aria-selected", String(button.dataset.range === range));
     }
 
-    if (!state.compareSeries.length || force) {
+    const cache = state.rangeCache[range];
+    const maxAge = cache?.fallback ? 60000 : 25000;
+    if (cache?.complete && !force && (range === "1d" || Date.now() - cache.at < maxAge)) {
+      const stale = cache.stale || (range === "1d" && state.mode === "stale");
+      displayComparison(cache.quotes, range, cache.fallback ? " · Saved" : stale ? " · Cached" : "");
+      return;
+    }
+    if (!cache?.complete && window.DEFENCE_SNAPSHOT) {
+      const preview = Object.fromEntries(COMPANIES.map(c => [c.symbol, snapshotQuote(c.symbol, range)]));
+      if (!displayComparison(preview, range, " · Saved")) state.compareSeries = [];
+    } else if (cache?.complete) {
+      displayComparison(cache.quotes, range, cache.fallback ? " · Saved" : " · Cached");
+    }
+    if (!state.compareSeries.length) {
       els.compareChart.innerHTML = `<div class="chart__empty">Loading ${RANGE_LABELS[range]} performance…</div>`;
       els.compareLegend.innerHTML = "";
+      els.compareHint.textContent = "";
     }
 
     try {
-      const quotes = await ensureRange(range, force);
+      const quotes = await fetchComparison(range);
       if (token !== compareToken) return;
-
-      const built = [];
-      for (const company of COMPANIES) {
-        const entry = quotes[company.symbol] || state.rangeCache[range]?.quotes?.[company.symbol];
-        const points = entry?.points;
-        if (!points || points.length < 2) continue;
-        const base = points[0][1];
-        if (!base) continue;
-        const last = points[points.length - 1][1];
-        built.push({
-          symbol: company.symbol,
-          code: company.code,
-          name: company.shortName,
-          color: chartColor(company),
-          points: points.map(([timestamp, value]) => [timestamp, (value / base) * 100]),
-          raw: points,
-          base,
-          pct: (last / base - 1) * 100,
-        });
-      }
-
-      if (!built.length) throw new Error("No comparison data");
-      state.compareSeries = built;
-      drawCompare();
-      renderCompareLegend();
-      els.compareHint.textContent = state.rangeCache[range]?.fallback
-        ? "Indexed to 100 at the start of the period · using saved snapshot data."
-        : "Indexed to 100 at the start of the period · hover the chart for exact prices.";
+      const bucket = state.rangeCache[range];
+      const cached = bucket?.stale || (range === "1d" && state.mode === "stale");
+      const source = bucket?.fallback ? " · Saved" : cached ? " · Cached" : "";
+      if (!displayComparison(quotes, range, source)) throw new Error("No comparison data");
     } catch (error) {
       if (token !== compareToken) return;
       state.compareSeries = [];
@@ -2170,17 +2005,29 @@
   }
 
   function renderCompareLegend() {
+    const focused = els.compareLegend.contains(document.activeElement) ? document.activeElement.dataset.symbol : null;
     els.compareLegend.innerHTML = "";
     for (const series of state.compareSeries) {
-      const item = document.createElement("span");
+      const item = document.createElement("button");
+      item.type = "button";
       item.className = "legend__item";
+      item.dataset.symbol = series.symbol;
+      item.title = "Toggle " + series.code;
+      item.setAttribute("aria-pressed", String(!hiddenSeries.has(series.symbol)));
+      item.addEventListener("click", () => {
+        if (hiddenSeries.has(series.symbol)) hiddenSeries.delete(series.symbol);
+        else if (state.compareSeries.filter(s => !hiddenSeries.has(s.symbol)).length > 1) hiddenSeries.add(series.symbol);
+        else hiddenSeries.clear();
+        renderCompareLegend();
+        drawCompare();
+      });
 
       const swatch = document.createElement("span");
       swatch.className = "legend__swatch";
       swatch.style.background = series.color;
 
       const name = document.createElement("span");
-      name.textContent = series.name;
+      name.textContent = series.code;
 
       const pct = document.createElement("span");
       pct.className = "legend__pct " + signClass(series.pct);
@@ -2188,6 +2035,7 @@
 
       item.append(swatch, name, pct);
       els.compareLegend.appendChild(item);
+      if (focused === series.symbol) item.focus({ preventScroll: true });
     }
   }
 
@@ -2199,6 +2047,7 @@
     const clean = (points || []).filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
     if (clean.length < 2) return "";
 
+    const id = "spark-" + ++chartUid;
     const width = 120;
     const height = 36;
     const padding = 3;
@@ -2219,6 +2068,11 @@
     });
 
     return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="currentColor" stop-opacity=".19"/>
+        <stop offset="100%" stop-color="currentColor" stop-opacity=".01"/>
+      </linearGradient></defs>
+      <path d="${line} V${height} H0 Z" fill="url(#${id})"/>
       <path d="${line}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
     </svg>`;
   }
@@ -2293,7 +2147,7 @@
 
     svg.appendChild(defs);
 
-    const ticks = niceTicks(yMin, yMax, 6);
+    const ticks = niceTicks(yMin, yMax, 5);
     for (const value of ticks) {
       const lineY = Math.round(y(value)) + 0.5;
       if (lineY < pad.top - 1 || lineY > plotBottom + 1) continue;
@@ -2303,7 +2157,7 @@
           x2: width - pad.right,
           y1: lineY,
           y2: lineY,
-          class: "chart__grid",
+          class: Math.abs(value) < 0.00001 ? "chart__grid baseline" : "chart__grid",
         })
       );
       const label = svgNode("text", {
@@ -2317,16 +2171,18 @@
     }
 
     const xFormat = xAxisFormatter(config.range);
-    [0, 0.5, 1].forEach((fraction, index) => {
+    const divisions = width < 460 || config.range === "5d" ? 2 : width < 690 ? 4 : 5;
+    for (let index = 0; index <= divisions; index++) {
+      const fraction = index / divisions;
       const label = svgNode("text", {
         x: pad.left + plotW * fraction,
         y: height - 7,
         class: "chart__axis",
-        "text-anchor": index === 0 ? "start" : index === 2 ? "end" : "middle",
+        "text-anchor": index === 0 ? "start" : index === divisions ? "end" : "middle",
       });
       label.textContent = xFormat(tMin + (tMax - tMin) * fraction);
       svg.appendChild(label);
-    });
+    }
 
     for (const entry of series) {
       let path = "";
@@ -2389,7 +2245,7 @@
       return Math.abs(points[low][0] - target) <= Math.abs(points[high][0] - target) ? points[low] : points[high];
     };
 
-    overlay.addEventListener("pointermove", (event) => {
+    const showTip = (event) => {
       const rect = svg.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const pointerX = clamp(event.clientX - rect.left, pad.left, pad.left + plotW);
@@ -2485,18 +2341,22 @@
 
       tip.style.left = `${left}px`;
       tip.style.top = `${top}px`;
-    });
+    };
 
-    overlay.addEventListener("pointerleave", () => {
+    const hideTip = () => {
       hover.setAttribute("opacity", "0");
       tip.classList.remove("is-visible");
-    });
+    };
+    overlay.addEventListener("pointerdown", showTip);
+    overlay.addEventListener("pointermove", showTip);
+    overlay.addEventListener("pointerleave", hideTip);
+    overlay.addEventListener("pointercancel", hideTip);
   }
 
   function drawCompare() {
     if (!state.compareSeries.length) return;
     renderChart(els.compareChart, {
-      series: state.compareSeries.map((series) => ({
+      series: state.compareSeries.filter(s => !hiddenSeries.has(s.symbol)).map((series) => ({
         code: series.code,
         color: series.color,
         points: series.points,
@@ -2505,8 +2365,8 @@
       })),
       range: state.compareRange,
       tooltipMode: "multi",
-      axisFormatter: (value) => nf0.format(value),
-      ariaLabel: "Relative performance of the five defence companies",
+      axisFormatter: value => Number(value.toFixed(3)) + "%",
+      ariaLabel: "Percentage returns for " + state.compareSeries.filter(s => !hiddenSeries.has(s.symbol)).map(s => s.code).join(", "),
     });
     observeChart(els.compareChart, drawCompare);
   }
@@ -2542,71 +2402,9 @@
     if (!selected) return;
 
     const active = document.activeElement;
-    state.modalReturnFocus = active && active !== document.body ? active : null;
+    state.modalReturnFocus = active && active !== document.body ? active : rowEls[symbol]?.querySelector(".row__open");
 
-    // Pre-populate drawer content & fetch chart while the flagship intro plays.
-    populateModal(symbol);
-
-    const showcase = CRAFT_SHOWCASE[symbol];
-    const skipMotion = reducedMotionQuery && reducedMotionQuery.matches;
-    if (!showcase || skipMotion || !els.craftIntro) {
-      showModalNow(symbol);
-      return;
-    }
-
-    const token = ++state.craftToken;
-    state.craftPendingSymbol = symbol;
-    window.clearTimeout(state.craftTimer);
-
-    els.craftIntro.dataset.craft = showcase.kind;
-    els.craftIntro.style.setProperty("--craft-duration", `${CRAFT_INTRO_MS}ms`);
-    els.craftIntroMeta.textContent = `${selected.code} · NSE · ${selected.sector.toUpperCase()}`;
-    els.craftIntroStatus.textContent = `DOSSIER ${showcase.code}`;
-    els.craftIntroCompany.textContent = selected.name;
-    els.craftIntroProduct.textContent = `${showcase.product} · ${showcase.subtitle}`;
-    els.craftIntroStage.innerHTML = showcase.svg;
-
-    // Restart CSS animations cleanly on repeated opens.
-    els.craftIntro.classList.remove("is-leaving");
-    els.craftIntro.hidden = false;
-    document.body.classList.add("modal-open");
-    els.craftIntroBar.style.animation = "none";
-    void els.craftIntro.offsetWidth;
-    els.craftIntroBar.style.animation = "";
-    els.craftIntro.focus({ preventScroll: true });
-
-    state.craftTimer = window.setTimeout(() => {
-      if (token !== state.craftToken) return;
-      finishCraftIntro();
-    }, CRAFT_INTRO_MS);
-  }
-
-  function finishCraftIntro() {
-    const symbol = state.craftPendingSymbol;
-    if (!symbol) return;
-    const token = ++state.craftToken;
-    window.clearTimeout(state.craftTimer);
-    els.craftIntro.classList.add("is-leaving");
-    window.setTimeout(() => {
-      if (token !== state.craftToken) return;
-      els.craftIntro.hidden = true;
-      els.craftIntro.classList.remove("is-leaving");
-      state.craftPendingSymbol = null;
-      showModalNow(symbol);
-    }, 100);
-  }
-
-  function cancelCraftIntro() {
-    state.craftToken += 1;
-    window.clearTimeout(state.craftTimer);
-    const focus = state.modalReturnFocus;
-    state.craftPendingSymbol = null;
-    state.activeSymbol = null;
-    state.modalReturnFocus = null;
-    els.craftIntro.hidden = true;
-    els.craftIntro.classList.remove("is-leaving");
-    if (els.modal.hidden) document.body.classList.remove("modal-open");
-    if (focus && focus.isConnected && typeof focus.focus === "function") focus.focus({ preventScroll: true });
+    showModalNow(symbol);
   }
 
   function populateModal(symbol) {
@@ -2671,7 +2469,8 @@
     if (meta.marketTime) {
       stamp = `As of ${fmtMarketTime(meta.marketTime)} · ${dateShortFmt.format(new Date(meta.marketTime * 1000))}`;
     }
-    if (state.mode === "snapshot") stamp += " · saved snapshot";
+    if (state.quotes[symbol].snapshot) stamp += " · saved snapshot";
+    else if (state.quotes[symbol].missed) stamp += " · last available";
     else if (state.mode === "stale") stamp += " · last update";
     els.modalUpdated.textContent = stamp;
   }
@@ -2830,8 +2629,26 @@
      ------------------------------------------------------------------------ */
 
   function bindEvents() {
+    for (const button of [els.bestBtn, els.worstBtn]) {
+      button.addEventListener("click", () => openModal(button.dataset.symbol));
+    }
     els.refreshBtn.addEventListener("click", manualRefresh);
     els.retryBtn.addEventListener("click", manualRefresh);
+
+    for (const group of [els.compareTabs, els.rangeTabs]) {
+      group.addEventListener("keydown", event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        const buttons = [...group.querySelectorAll("button")];
+        const index = buttons.indexOf(event.target);
+        if (index < 0) return;
+        event.preventDefault();
+        const step = event.key === "ArrowLeft" ? -1 : 1;
+        const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 :
+          (index + step + buttons.length) % buttons.length;
+        buttons[next].focus();
+        buttons[next].click();
+      });
+    }
 
     els.compareTabs.addEventListener("click", (event) => {
       const button = event.target.closest("button[data-range]");
@@ -2847,10 +2664,6 @@
 
     els.modalClose.addEventListener("click", closeModal);
     els.modal.querySelectorAll("[data-close]").forEach((node) => node.addEventListener("click", closeModal));
-    if (els.craftIntro) {
-      els.craftIntro.addEventListener("click", finishCraftIntro);
-    }
-
     els.logBtn.addEventListener("click", () => {
       if (els.logSidebar.hidden) openLog();
       else closeLog();
@@ -2939,22 +2752,6 @@
     });
 
     document.addEventListener("keydown", (event) => {
-      if (els.craftIntro && !els.craftIntro.hidden) {
-        if (event.key === "Escape") {
-          cancelCraftIntro();
-          return;
-        }
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          finishCraftIntro();
-          return;
-        }
-        if (event.key === "Tab") {
-          event.preventDefault();
-          els.craftIntro.focus({ preventScroll: true });
-        }
-        return;
-      }
       if (!els.forecastSidebar.hidden) {
         if (event.key === "Escape") {
           closeForecast();
@@ -2992,32 +2789,39 @@
     });
 
     // Redraw chart lines with the palette that matches the active theme.
-    if (darkQuery) {
-      const onThemeChange = () => {
-        if (state.compareSeries.length) {
-          for (const series of state.compareSeries) {
-            const selected = company(series.symbol);
-            if (selected) series.color = chartColor(selected);
-          }
-          drawCompare();
-          renderCompareLegend();
+    let theme = readPreference("theme", null);
+    const applyTheme = () => {
+      const dark = theme ? theme === "dark" : darkQuery?.matches === true;
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      els.themeBtn.setAttribute("aria-pressed", String(dark));
+      if (state.compareSeries.length) {
+        for (const series of state.compareSeries) {
+          const selected = company(series.symbol);
+          if (selected) series.color = chartColor(selected);
         }
-        if (state.activeSymbol) {
-          const activeCompany = company(state.activeSymbol);
-          const entry = currentSeries(state.activeSymbol, state.activeRange);
-          if (activeCompany && entry) drawModalChart(entry.points, activeCompany, state.activeRange);
-        }
-      };
-      if (typeof darkQuery.addEventListener === "function") darkQuery.addEventListener("change", onThemeChange);
-      else if (typeof darkQuery.addListener === "function") darkQuery.addListener(onThemeChange);
-    }
+        drawCompare();
+        renderCompareLegend();
+      }
+      if (state.activeSymbol) {
+        const activeCompany = company(state.activeSymbol);
+        const entry = currentSeries(state.activeSymbol, state.activeRange);
+        if (activeCompany && entry) drawModalChart(entry.points, activeCompany, state.activeRange);
+      }
+    };
+    applyTheme();
+    els.themeBtn.addEventListener("click", () => {
+      theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      savePreference("theme", theme);
+      applyTheme();
+    });
+    darkQuery?.addEventListener?.("change", applyTheme);
   }
 
   function init() {
     cacheEls();
     state.log = loadLog();
     buildWatchlist();
-    buildRadar();
+    bindList();
     buildLogFilters();
     buildNewsFilters();
     renderLog();
@@ -3030,7 +2834,7 @@
     if (seeded) {
       setFeed("snapshot", "Saved snapshot");
       renderAll({ flash: false });
-      showNotice("Connecting to the live quote feed — showing the saved snapshot meanwhile.");
+      hideNotice();
     } else {
       setFeed("loading", "Connecting");
       updateUpdatedText();

@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0d0e11" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#10141b" media="(prefers-color-scheme: dark)">
   <title>Defence Watch — Indian Defence Stocks on NSE</title>
   <meta name="description" content="Live NSE prices, charts and relative performance for five Indian defence companies: HAL, Bharat Electronics, Bharat Dynamics, Mazagon Dock and Cochin Shipyard.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317191d'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Inter,Arial,sans-serif' font-size='25' font-weight='700' fill='%23ffffff'%3EDW%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%233266ed' d='M1 17 18 3l17 14-17-6zM3 20l15-5 15 5-6 4-9-3-9 3zm7 7 8-3 8 3-8 6z'/%3E%3C/svg%3E">
   <link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/styles.css">
 </head>
@@ -16,23 +16,10 @@
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="topbar">
-    <div class="topbar__scan" aria-hidden="true"></div>
     <div class="wrap topbar__inner">
-      <a class="brand" href="#main" aria-label="DW Defence Watch">
-        <span class="brand__mark" aria-hidden="true">DW</span>
-        <span class="brand__name">Defence Watch</span>
-      </a>
-
-      <div class="topbar__meta">
-        <span class="status" id="marketBadge" data-state="closed">
-          <span class="status__dot" aria-hidden="true"></span>
-          <span id="marketBadgeText">NSE closed</span>
-        </span>
-        <span class="status" id="feedBadge" data-state="loading" role="status">
-          <span class="status__dot" aria-hidden="true"></span>
-          <span id="feedBadgeText">Connecting</span>
-        </span>
-        <span class="clock"><span id="istClock">--:--:--</span> IST</span>
+      <a class="brand" href="#main"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#3266ed" d="M1 17 18 3l17 14-17-6z"/><path fill="currentColor" d="m3 20 15-5 15 5-6 4-9-3-9 3zm7 7 8-3 8 3-8 6z"/></svg>Defence Watch</a>
+      <nav aria-label="Dashboard">
+        <a href="#main" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Overview</a>
         <button class="btn btn--log" id="logBtn" type="button" aria-label="Price log" aria-controls="logSidebar" aria-expanded="false" title="Price log">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h3.5l2.5-6 4 12 2.5-6H21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="btn__label">Price log</span>
@@ -45,143 +32,131 @@
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17l5.5-5.5 3.5 3.5L21 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 6H21v5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 21h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/></svg>
           <span class="btn__label">Forecast</span>
         </button>
-        <button class="btn btn--icon" id="refreshBtn" type="button" aria-label="Refresh quotes" title="Refresh quotes">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </nav>
+      <div class="topbar__meta">
+        <span class="status" id="marketBadge" data-state="closed">
+          <span class="status__dot" aria-hidden="true"></span>
+          <span id="marketBadgeText">NSE closed</span>
+        </span>
+        <span class="clock"><span id="istClock">--:--:--</span> IST</span>
+        <button class="btn btn--icon" id="themeBtn" type="button" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
         </button>
       </div>
     </div>
   </header>
 
-  <div class="notice" id="feedNotice" hidden role="status">
-    <div class="wrap notice__inner">
+  <main class="wrap page" id="main">
+    <header class="page-head">
+      <div>
+        <h1>Indian defence stocks</h1>
+        <div class="feed">
+          <span class="status" id="feedBadge" data-state="loading" role="status">
+            <span class="status__dot" aria-hidden="true"></span>
+            <span id="feedBadgeText">Connecting</span>
+          </span>
+          <span id="updatedText">Fetching latest quotes…</span>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn action" id="refreshBtn" type="button" aria-label="Refresh quotes" title="Refresh quotes">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Refresh</span>
+        </button>
+        <button class="action primary" type="button" id="exportBtn" aria-label="Export visible stocks as CSV" title="Export visible stocks as CSV" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+          <span>Export CSV</span>
+        </button>
+      </div>
+    </header>
+    <div class="notice" id="feedNotice" hidden role="status">
       <p id="feedNoticeText"></p>
       <button class="btn btn--text" id="retryBtn" type="button">Retry</button>
     </div>
-  </div>
 
-  <main class="wrap page" id="main">
-    <header class="page-head">
-      <div class="page-head__sky" aria-hidden="true">
-        <div class="page-head__grid"></div>
-        <div class="flight-lane flight-lane--primary">
-          <span class="flight-lane__track"></span>
-          <div class="flight-jet">
-            <span class="flight-jet__trail"></span>
-            <svg viewBox="0 0 36 24" fill="none" aria-hidden="true">
-              <path d="M35 12L25.5 10.6L21.5 9.2L19.5 10.3L12.5 9.2L6.5 2.2L4.2 2.4L7.2 9.8L2.8 9.2L1 6.2L0.1 6.5L1.2 12L0.1 17.5L1 17.8L2.8 14.8L7.2 14.2L4.2 21.6L6.5 21.8L12.5 14.8L19.5 13.7L21.5 14.8L25.5 13.4L35 12Z" fill="currentColor"/>
-            </svg>
+    <div class="overview">
+      <section class="panel performance" aria-labelledby="compareTitle">
+        <div class="section__head">
+          <div>
+            <h2 id="compareTitle">Relative performance</h2>
+            <p class="chart__hint" id="compareHint">Change since the first price in the period</p>
+          </div>
+          <div class="segmented" id="compareTabs" role="tablist" aria-label="Comparison period">
+            <button type="button" role="tab" data-range="1d" aria-selected="false">1D</button>
+            <button type="button" role="tab" data-range="5d" aria-selected="false">5D</button>
+            <button type="button" role="tab" data-range="1mo" aria-selected="true">1M</button>
+            <button type="button" role="tab" data-range="3mo" aria-selected="false">3M</button>
+            <button type="button" role="tab" data-range="6mo" aria-selected="false">6M</button>
+            <button type="button" role="tab" data-range="1y" aria-selected="false">1Y</button>
           </div>
         </div>
-        <div class="flight-lane flight-lane--secondary">
-          <span class="flight-lane__track"></span>
-          <div class="flight-jet flight-jet--escort">
-            <span class="flight-jet__trail"></span>
-            <svg viewBox="0 0 36 24" fill="none" aria-hidden="true">
-              <path d="M35 12L25.5 10.6L21.5 9.2L19.5 10.3L12.5 9.2L6.5 2.2L4.2 2.4L7.2 9.8L2.8 9.2L1 6.2L0.1 6.5L1.2 12L0.1 17.5L1 17.8L2.8 14.8L7.2 14.2L4.2 21.6L6.5 21.8L12.5 14.8L19.5 13.7L21.5 14.8L25.5 13.4L35 12Z" fill="currentColor"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <div class="page-head__copy">
-        <h1>Indian defence stocks</h1>
-        <p class="page-head__deck">Live NSE prices for five pure-play listed defence companies.</p>
-        <p class="page-head__updated" id="updatedText">Fetching latest quotes…</p>
-      </div>
-
-      <div class="radar-wrap">
-        <div class="radar" id="radarScope" role="group" aria-label="Live defence tracking radar for five companies">
-          <div class="radar__ring radar__ring--outer" aria-hidden="true"></div>
-          <div class="radar__ring radar__ring--mid" aria-hidden="true"></div>
-          <div class="radar__ring radar__ring--inner" aria-hidden="true"></div>
-          <div class="radar__crosshair radar__crosshair--h" aria-hidden="true"></div>
-          <div class="radar__crosshair radar__crosshair--v" aria-hidden="true"></div>
-          <span class="radar__cardinal radar__cardinal--n" aria-hidden="true">N</span>
-          <span class="radar__cardinal radar__cardinal--e" aria-hidden="true">E</span>
-          <span class="radar__cardinal radar__cardinal--s" aria-hidden="true">S</span>
-          <span class="radar__cardinal radar__cardinal--w" aria-hidden="true">W</span>
-          <div class="radar__ticks" aria-hidden="true"></div>
-          <div class="radar__sweep" aria-hidden="true">
-            <span class="radar__beam"></span>
-            <span class="radar__lead"></span>
-          </div>
-          <div class="radar__contacts" id="radarContacts"></div>
-          <div class="radar__hub" aria-hidden="true"></div>
-        </div>
-        <p class="radar__caption" aria-hidden="true">
-          <span class="radar__live-dot"></span>
-          <span id="radarStatus">TAC-RADAR · 5 TRACKS</span>
-        </p>
-      </div>
-    </header>
-
-    <section class="metrics" aria-label="Session summary">
-      <div class="metric">
-        <p class="metric__label">Average change</p>
-        <p class="metric__value" id="sumAvg">—</p>
-        <p class="metric__sub" id="sumAvgSub">Equal weight · 5 stocks</p>
-      </div>
-      <div class="metric">
-        <p class="metric__label">Advancing / declining</p>
-        <p class="metric__value metric__value--split" id="sumBreadth">—</p>
-        <div class="breadth" id="sumBreadthBar" aria-hidden="true">
-          <span class="breadth__up"></span><span class="breadth__down"></span>
-        </div>
-        <p class="metric__sub" id="sumBreadthSub">Advancing vs declining</p>
-      </div>
-      <div class="metric">
-        <p class="metric__label">Top gainer</p>
-        <p class="metric__value" id="sumGain">—</p>
-        <p class="metric__sub" id="sumGainSub">Today's leader</p>
-      </div>
-      <div class="metric">
-        <p class="metric__label">Top loser</p>
-        <p class="metric__value" id="sumLoss">—</p>
-        <p class="metric__sub" id="sumLossSub">Today's laggard</p>
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="watchlistTitle">
-      <div class="section__head">
-        <h2 id="watchlistTitle">Watchlist</h2>
-        <p class="section__note">NSE · INR · select a company for charts, session statistics and recent news</p>
-      </div>
-      <div class="panel watchlist">
-        <div class="watchlist__head" aria-hidden="true">
-          <span>Company</span>
-          <span>Price</span>
-          <span>1D</span>
-          <span>Intraday</span>
-          <span>Day range</span>
-          <span>52-week range</span>
-          <span>Volume</span>
-        </div>
-        <div class="watchlist__rows" id="cards"></div>
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="compareTitle">
-      <div class="section__head">
-        <h2 id="compareTitle">Relative performance</h2>
-        <div class="segmented" id="compareTabs" role="tablist" aria-label="Comparison period">
-          <button type="button" role="tab" data-range="1mo" aria-selected="true">1M</button>
-          <button type="button" role="tab" data-range="3mo" aria-selected="false">3M</button>
-          <button type="button" role="tab" data-range="6mo" aria-selected="false">6M</button>
-          <button type="button" role="tab" data-range="1y" aria-selected="false">1Y</button>
-        </div>
-      </div>
-      <div class="panel panel--chart">
         <div class="chart compare__chart" id="compareChart">
           <div class="chart__empty">Loading performance data…</div>
         </div>
-        <div class="compare__foot">
-          <div class="legend" id="compareLegend"></div>
-          <p class="chart__hint" id="compareHint">Each line is indexed to 100 at the start of the period.</p>
+        <div class="legend" id="compareLegend" role="group" aria-label="Show or hide stocks on the chart"></div>
+      </section>
+
+      <section class="panel summary" aria-labelledby="summaryTitle">
+        <div class="section__head">
+          <h2 id="summaryTitle">Session overview</h2>
+          <span id="sessionDate"></span>
         </div>
+        <div class="average">
+          <div>
+            <p id="sumAvgSub">Average change</p>
+            <strong id="sumAvg">—</strong>
+          </div>
+          <div id="avgChart" title="Equal-weight intraday change from previous close" aria-hidden="true"></div>
+        </div>
+        <div class="breadth">
+          <div id="sumBreadth">Market breadth</div>
+          <div id="sumBreadthBar" aria-hidden="true"></div>
+        </div>
+        <button class="mover" id="bestBtn" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l7-7 4 4 7-8m-7 0h7v7"/></svg>
+          <span id="sumGainSub">Best performer</span><b id="sumGainCode"></b><strong id="sumGain">—</strong>
+        </button>
+        <button class="mover" id="worstBtn" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l7 7 4-4 7 8m-7 0h7v-7"/></svg>
+          <span id="sumLossSub">Worst performer</span><b id="sumLossCode"></b><strong id="sumLoss">—</strong>
+        </button>
+      </section>
+    </div>
+
+    <section class="panel watchlist" aria-labelledby="watchlistTitle">
+      <div class="section__head">
+        <h2 id="watchlistTitle">Watchlist</h2>
+        <div class="segmented" id="listFilter" role="group" aria-label="Watchlist filter">
+          <button type="button" data-filter="all" aria-pressed="true">All stocks</button>
+          <button type="button" data-filter="starred" aria-pressed="false">Favourites</button>
+        </div>
+        <select id="mobileSort" aria-label="Sort stocks">
+          <option value="">Sort by</option>
+          <option value="name:1">Name A–Z</option>
+          <option value="name:-1">Name Z–A</option>
+          <option value="changePct:-1">Top gainers</option>
+          <option value="changePct:1">Top losers</option>
+          <option value="price:-1">Highest price</option>
+          <option value="price:1">Lowest price</option>
+          <option value="volume:-1">Most traded</option>
+          <option value="volume:1">Least traded</option>
+        </select>
       </div>
+      <div class="watchlist__head">
+        <button type="button" data-sort="name">Company</button>
+        <button type="button" data-sort="price">Price (₹)</button>
+        <button type="button" data-sort="changePct">1D change</button>
+        <span>Intraday</span>
+        <span>Day range</span>
+        <span>52-week range</span>
+        <button type="button" data-sort="volume">Volume</button>
+      </div>
+      <div class="watchlist__rows" id="cards"></div>
+      <p id="emptyList" role="status" hidden>Star a company in All stocks to see it here.</p>
     </section>
 
-    <section class="section" aria-labelledby="newsTitle">
+    <section class="section panel" aria-labelledby="newsTitle">
       <div class="section__head section__head--news">
         <h2 id="newsTitle">Recent news</h2>
         <div class="news__controls">
@@ -191,7 +166,7 @@
           </button>
         </div>
       </div>
-      <div class="panel news">
+      <div class="news">
         <ul class="news__list" id="newsList"></ul>
         <p class="news__empty" id="newsEmpty" aria-live="polite">Loading latest company news…</p>
         <div class="news__foot" id="newsFoot" hidden>
@@ -212,40 +187,6 @@
       <p class="footer__updated" id="footerUpdated">—</p>
     </div>
   </footer>
-
-  <div class="craft-intro" id="craftIntro" hidden role="dialog" aria-modal="true" aria-labelledby="craftIntroProduct" tabindex="-1">
-    <div class="craft-intro__backdrop" aria-hidden="true"></div>
-    <div class="craft-intro__card">
-      <div class="craft-intro__grid" aria-hidden="true"></div>
-      <div class="craft-intro__scan" aria-hidden="true"></div>
-      <span class="craft-intro__corner craft-intro__corner--tl" aria-hidden="true"></span>
-      <span class="craft-intro__corner craft-intro__corner--tr" aria-hidden="true"></span>
-      <span class="craft-intro__corner craft-intro__corner--bl" aria-hidden="true"></span>
-      <span class="craft-intro__corner craft-intro__corner--br" aria-hidden="true"></span>
-
-      <div class="craft-intro__top">
-        <span class="craft-intro__meta" id="craftIntroMeta">—</span>
-        <span class="craft-intro__status">
-          <span class="craft-intro__dot" aria-hidden="true"></span>
-          <span id="craftIntroStatus">OPENING BRIEF</span>
-        </span>
-      </div>
-
-      <div class="craft-intro__stage" id="craftIntroStage" aria-hidden="true"></div>
-
-      <div class="craft-intro__foot">
-        <div class="craft-intro__titles">
-          <p class="craft-intro__company" id="craftIntroCompany">—</p>
-          <p class="craft-intro__product" id="craftIntroProduct">—</p>
-        </div>
-        <span class="craft-intro__skip">Click to skip</span>
-      </div>
-
-      <div class="craft-intro__progress" aria-hidden="true">
-        <span class="craft-intro__bar" id="craftIntroBar"></span>
-      </div>
-    </div>
-  </div>
 
   <div class="drawer" id="modal" hidden>
     <div class="drawer__backdrop" data-close></div>
@@ -303,7 +244,7 @@
           <a id="modalNse" href="#" target="_blank" rel="noopener noreferrer">NSE quote <span aria-hidden="true">↗</span></a>
           <a id="modalYahoo" href="#" target="_blank" rel="noopener noreferrer">Yahoo Finance <span aria-hidden="true">↗</span></a>
         </div>
-        <p class="drawer__disclaimer">Prices may be delayed. For information only; not investment advice.</p>
+        <p class="drawer__disclaimer">Prices may be delayed. This dashboard provides information only.</p>
       </div>
     </aside>
   </div>
