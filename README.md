@@ -66,11 +66,11 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
 ## Features
 
 - **Live quotes** for all five stocks, refreshed every 30 seconds (pauses when the tab is hidden).
-- **Session summary**: equal-weight average move, advance/decline breadth, top gainer and loser.
-- **Watchlist table**: company, price, 1-day change, intraday sparkline, day range, 52-week range and volume; collapses to a compact list on mobile.
+- **Session overview** shows the equal-weight daily change and an intraday trend using timestamps shared by all included stocks. Select the top gainer or loser to open its details. Missing quotes are excluded from the summary on partial refreshes.
+- **Watchlist** shows daily and 52-week price positions, volume and intraday trends. Sort by company, price, daily percentage change or volume. On small screens use the sort menu and open a stock for the full statistics.
 - **Detail drawer**: interactive 1D / 5D / 1M / 3M / 6M / 1Y charts with crosshair tooltips, previous close, day and 52-week ranges, volume and range position, a short company profile, recent news for that company, and links to NSE and Yahoo Finance.
-- **Company dossier intro**: clicking any watchlist row or radar contact plays a short animated blueprint of that company's flagship product before the detail drawer opens — LCA Tejas Mk1A for HAL, Rohini radar for BEL, Akash SAM for BDL, the Visakhapatnam-class destroyer for Mazagon Dock and INS Vikrant for Cochin Shipyard. Click, press Enter/Space to skip, or Esc to cancel; the animation is skipped entirely when reduced motion is preferred.
-- **Relative performance**: all five companies indexed to 100 over 1M / 3M / 6M / 1Y, with a multi-stock hover tooltip.
+- **Favourites and CSV** let you star companies in this browser and export the visible rows in their current order, with UTC market timestamps and feed status. The comparison chart and session overview stay independent of the watchlist filter.
+- **Relative performance** measures the percentage return from the first available price for each company over 1D, 5D, 1M, 3M, 6M or 1Y. The watchlist uses the previous close for the daily change. Select a symbol below the chart to toggle it, or select the last visible symbol to show all again.
 - **Recent company news**: latest headlines for all five tracked companies via Google News RSS (with Bing News RSS and Yahoo Finance RSS fallbacks), shown in a filterable **Recent news** section on the main page (`All`, `HAL`, `BEL`, `BDL`, `MAZDOCK`, `COCHINSHIP`) and inside each company's detail drawer, with publisher names, IST relative timestamps, expandable lists and direct external article links. Cached server-side for 10 minutes with a 6-hour stale fallback.
 - **Price log sidebar**: every observed price change is timestamped `HH:MM:SS` (IST) with the stock, new price and move, recorded on each refresh while the page is open. Open it from the **Price log** button in the top bar; filter by company, clear with two-step confirmation, and keep the last 500 entries in browser storage.
 - **Server-side price recorder**: `server.py` polls live quotes for all five stocks every 5 seconds while NSE is open (09:15–15:30 IST, weekdays), independently of any browser tab. Each observed price change is stored under `data/logs/YYYY-MM-DD.json`. Every 5 minutes, and at the close, uncovered minutes are reconciled against Yahoo Finance 1-minute bars so no part of the session is left unrecorded; a missing start-up day fills the earlier minutes the same way.
@@ -78,7 +78,7 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
 - **Next-minute price forecast + Forecast sidebar**: a dependency-free ridge-regression model trains server-side on the last 30 days of 1-minute Yahoo Finance OHLCV bars for each stock — the provider's limit for 1-minute history, fetched in 8-day chunks so every available session is used (about 29–30 sessions and ~7,000 bars per stock). It predicts the next 1-minute return from 18 intraday features (short-horizon returns, moving-average gaps, realised volatility, range position, bar shape, relative volume, session return and time of day). Open **Forecast** in the top bar for each stock's latest price, predicted next-minute price, expected direction and change, an approximate ±MAE error band, plus honest chronological holdout metrics (MAE, naive-baseline MAE, directional accuracy and test sample count). Forecasts refresh every 30 seconds while open; this is an experimental signal, not investment advice.
 - **Market clock**: IST time and NSE session status (pre-open, open, closed).
 - **Graceful offline mode**: if the feed is unavailable, the last generated snapshot is shown with a clear warning instead of stale data masquerading as live. The Reports sidebar shows a clear "Server offline" state when the report API cannot be reached.
-- **Light and dark themes**: light editorial default with a neutral charcoal dark mode that follows the operating system (`prefers-color-scheme`); charts use theme-tuned palettes.
+- **Light and dark themes** follow the operating system until you select a theme in the top bar. Your preference is stored in this browser.
 - **Typography**: self-hosted Inter variable font (SIL Open Font License) with tabular figures; no external requests, no third-party JavaScript.
 - Responsive layout, keyboard-accessible watchlist, drawer, log sidebar, reports sidebar and forecast sidebar with focus trapping, reduced-motion support and no tracking.
 
@@ -254,7 +254,7 @@ This writes the current data and timestamp into `assets/snapshot.js`. The UI lab
 
 ## Troubleshooting
 
-- **"Feed offline" / saved snapshot**: make sure `start.bat` (or `python server.py`) is running, then press **Retry**.
+- **"Feed offline" / saved snapshot**: make sure `start.bat` (or `python server.py`) is running, then press **Refresh**.
 - **Port already in use**: the server automatically tries the next 11 ports; check the URL printed in the console.
 - **Python not found**: install it from <https://www.python.org/downloads/> and tick "Add python.exe to PATH".
 - **Yahoo returns errors**: wait a minute and retry; the server falls back to its cache where possible.
