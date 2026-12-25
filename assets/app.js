@@ -320,8 +320,9 @@
     const ordered = rows.map(c => rowEls[c.symbol]);
     if (ordered.length !== els.cards.children.length ||
         ordered.some((row, i) => row !== els.cards.children[i])) {
-      els.cards.replaceChildren(...ordered);
-      if (els.cards.contains(active)) active.focus({ preventScroll: true });
+      for (const child of [...els.cards.children]) child.remove();
+      els.cards.append(...ordered);
+      if (active && active.isConnected) active.focus({ preventScroll: true });
     }
     els.emptyList.hidden = rows.length > 0;
     els.exportBtn.disabled = !rows.some(c => state.quotes[c.symbol]?.meta?.price != null);
@@ -1601,7 +1602,7 @@
       setSummaryValue(value, active ? fmtPct(row.pct) : "—", active ? signClass(row.pct) : "flat");
     }
     setMover(els.bestBtn, els.sumGainSub, els.sumGainCode, els.sumGain, rows[0], true);
-    setMover(els.worstBtn, els.sumLossSub, els.sumLossCode, els.sumLoss, rows.at(-1), false);
+    setMover(els.worstBtn, els.sumLossSub, els.sumLossCode, els.sumLoss, rows[rows.length - 1], false);
   }
 
   /* ------------------------------------------------------------------------
@@ -1933,7 +1934,7 @@
       if (!points || points.length < 2) continue;
       const base = points[0][1];
       if (!base) continue;
-      const last = points.at(-1)[1];
+      const last = points[points.length - 1][1];
       built.push({
         symbol: company.symbol,
         code: company.code,
@@ -1950,7 +1951,7 @@
     drawCompare();
     renderCompareLegend();
     const start = Math.min(...built.map(s => s.points[0][0]));
-    const end = Math.max(...built.map(s => s.points.at(-1)[0]));
+    const end = Math.max(...built.map(s => s.points[s.points.length - 1][0]));
     const sameYear = dayKeyFmt.format(start).slice(0, 4) === dayKeyFmt.format(end).slice(0, 4);
     const from = sameYear ? dateShortFmt.format(start) : dateFmt.format(start);
     const dates = range === "1d" ? dateFmt.format(start) : from + " – " + dateFmt.format(end);

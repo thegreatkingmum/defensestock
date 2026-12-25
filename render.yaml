@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: defence-watch
+    name: defensestock
     runtime: python
     plan: free
     region: singapore

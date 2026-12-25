@@ -49,7 +49,7 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
    git push -u origin main
    ```
 
-2. **Create the service on Render**: sign in at <https://dashboard.render.com>, click **New → Blueprint**, connect GitHub, and pick the repo. Render detects `render.yaml` and shows the `defence-watch` web service. Click **Apply**.
+2. **Create the service on Render**: sign in at <https://dashboard.render.com>, click **New → Blueprint**, connect GitHub, and pick the repo. Render detects `render.yaml` and shows the `defensestock` web service. Click **Apply**.
 
    Prefer manual setup? Choose **New → Web Service** and use:
    - Runtime: **Python**
@@ -57,11 +57,11 @@ The repo ships a `render.yaml` Blueprint, so Render can create the service with 
    - Start command: `python server.py`
    - Health check path: `/api/health`
 
-3. Wait for the build to finish and open the `https://<service>.onrender.com` URL.
+3. Wait for the build to finish and open the URL shown in the Render dashboard. This project's live deployment is at **<https://defensestock-1.onrender.com>**. Render derives the `onrender.com` subdomain from the service name and appends a suffix such as `-1` when the plain name is already taken, so always use the exact URL from the dashboard.
 
 `server.py` reads Render's `PORT` environment variable, binds to `0.0.0.0` automatically, skips the browser auto-open, and answers health checks at `/api/health`. Every push to `main` triggers a redeploy.
 
-**Free plan notes:** the instance sleeps after 15 minutes without traffic, so the first visit can take ~30–60 seconds to wake. The region is set to Singapore for the lowest latency from India. While a free instance is asleep the background recorder does not run; when it starts again it rebuilds any missing sessions and their PDFs from 1-minute intraday bars (see below).
+**Free plan notes:** the instance sleeps after 15 minutes without traffic, so the first visit can take ~30–60 seconds to wake. The workflow in `.github/workflows/keepalive.yml` pings `/api/health` every 10 minutes to keep the free service awake (disable it in GitHub Actions if you move to a paid instance). The region is set to Singapore for the lowest latency from India. While a free instance is asleep the background recorder does not run; when it starts again it rebuilds any missing sessions and their PDFs from 1-minute intraday bars (see below).
 
 ## Features
 
