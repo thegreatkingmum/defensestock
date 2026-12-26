@@ -14,8 +14,11 @@ The server serves this folder on http://127.0.0.1:8000 and exposes:
 
 A background recorder (price_log.py) logs every observed price change for all
 five stocks while NSE is open and writes a PDF report after the 15:30 IST close.
+If DATABASE_URL (or DEFENCE_WATCH_DATABASE_URL) is set, the price changes and
+reports are stored in PostgreSQL instead of the local data/ folder.
 
-No third-party packages are required (Python 3.9+).
+The dashboard itself needs no third-party packages; psycopg is installed from
+requirements.txt only for PostgreSQL storage.
 """
 
 from __future__ import annotations
@@ -80,6 +83,34 @@ _store: price_log.PriceLogStore | None = None
 
 class QuoteError(Exception):
     """Raised when Yahoo Finance cannot be reached or returns junk."""
+
+
+def create_store(poll_seconds: int = price_log.POLL_SECONDS) -> price_log.PriceLogStore:
+    """Use PostgreSQL when DATABASE_URL is configured, else local JSON files."""
+    data_dir = price_log.default_data_dir(ROOT)
+    dsn = (
+        os.environ.get("DATABASE_URL")
+        or os.environ.get("DEFENCE_WATCH_DATABASE_URL")
+        or ""
+    ).strip()
+    if dsn:
+        try:
+            from postgres_store import PostgresPriceLogStore
+
+            store = PostgresPriceLogStore(dsn, data_dir, poll_seconds=poll_seconds)
+            print("[storage] using PostgreSQL for price changes and reports", flush=True)
+            return store
+        except Exception as exc:  # noqa: BLE001 - keep the dashboard available
+            message = re.sub(
+                r"(postgres(?:ql)?://[^:/@\s]+):[^@\s]+@",
+                r"\1:***@",
+                str(exc),
+            )
+            print(
+                f"[storage] PostgreSQL unavailable ({message}); using local files in {data_dir}",
+                flush=True,
+            )
+    return price_log.PriceLogStore(data_dir, poll_seconds=poll_seconds)
 
 
 def _get_json(url: str) -> dict:
@@ -261,7 +292,7 @@ class DefenceHandler(SimpleHTTPRequestHandler):
         global _store
         if self.store is None:
             if _store is None:
-                _store = price_log.PriceLogStore(price_log.default_data_dir(ROOT))
+                _store = create_store()
             return _store
         return self.store
 
@@ -327,7 +358,12 @@ class DefenceHandler(SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
 
         if parsed.path == "/api/health":
-            self.send_json({"ok": True, "service": "defence-watch", "symbols": list(SYMBOLS)})
+            self.send_json({
+                "ok": True,
+                "service": "defence-watch",
+                "symbols": list(SYMBOLS),
+                "storage": self._store().storage_kind,
+            })
             return
 
         if self._handle_reports(parsed):
@@ -464,7 +500,7 @@ def main() -> None:
     except ValueError:
         pass
 
-    store = price_log.PriceLogStore(price_log.default_data_dir(ROOT), poll_seconds=poll_seconds)
+    store = create_store(poll_seconds=poll_seconds)
     recorder = None
     if not args.no_recorder and os.environ.get("DW_NO_RECORDER") != "1":
         recorder = price_log.Recorder(store, poll_seconds=poll_seconds, reconcile_seconds=reconcile_seconds)
@@ -482,9 +518,14 @@ def main() -> None:
     print(f"  Listening : {host}:{port}")
     print(f"  Dashboard : {url}")
     print("  Live data : Yahoo Finance (NSE, may be delayed up to 15 min)")
+    if store.storage_kind == "postgres":
+        print("  Storage   : PostgreSQL (stock changes + daily PDF reports)")
+    else:
+        print(f"  Storage   : local files -> {store.data_dir}")
     if recorder is not None:
         print(f"  Recorder  : logging every {poll_seconds}s while NSE is open")
-        print(f"  Reports   : daily PDF after 15:30 IST close -> {store.reports_dir}")
+        if store.storage_kind != "postgres":
+            print(f"  Reports   : daily PDF after 15:30 IST close -> {store.reports_dir}")
     else:
         print("  Recorder  : disabled (no daily PDF reports will be generated)")
     print("  Stop      : Ctrl+C")
@@ -501,6 +542,7 @@ def main() -> None:
         if recorder is not None:
             recorder.stop()
         server.server_close()
+        store.close()
         _pool.shutdown(wait=False, cancel_futures=True)
         news_feed.shutdown()
         price_predict.shutdown()

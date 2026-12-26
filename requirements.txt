@@ -1,2 +1,4 @@
-# Defence Watch uses only the Python standard library.
-# This file exists so Render's Python build has an explicit install step.
+# Defence Watch's dashboard and file-based fallback use only the standard library.
+# psycopg is used only when DATABASE_URL (or DEFENCE_WATCH_DATABASE_URL) points at
+# PostgreSQL; without it, logs and PDF reports stay under data/ as before.
+psycopg[binary]>=3.2,<4

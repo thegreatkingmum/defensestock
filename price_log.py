@@ -7,9 +7,11 @@ the poller could not cover (server restart, network drop, host sleep) is
 reconciled against Yahoo Finance 1-minute intraday bars, and a PDF report for
 the trading day is generated automatically after the close.
 
-Everything is stored on the server under ``data/`` (override with the
-``DEFENCE_WATCH_DATA`` environment variable) and uses only the standard
-library.
+Everything is stored under ``data/`` by default (override with the
+``DEFENCE_WATCH_DATA`` environment variable) using only the standard library.
+When ``DATABASE_URL`` (or ``DEFENCE_WATCH_DATABASE_URL``) is set, ``server.py``
+swaps the store for ``postgres_store.PostgresPriceLogStore`` so daily logs,
+stock price changes and PDF reports live in PostgreSQL instead.
 """
 
 from __future__ import annotations
@@ -282,6 +284,8 @@ def _empty_day(day_str: str, poll_seconds: int) -> dict:
 class PriceLogStore:
     """Thread-safe daily logs and generated PDF reports stored on disk."""
 
+    storage_kind = "files"
+
     def __init__(self, data_dir: Path, poll_seconds: int = POLL_SECONDS) -> None:
         self.data_dir = Path(data_dir)
         self.logs_dir = self.data_dir / "logs"
@@ -289,6 +293,9 @@ class PriceLogStore:
         self.poll_seconds = int(poll_seconds)
         self._lock = threading.RLock()
         self._logs: dict[str, dict] = {}
+
+    def close(self) -> None:
+        """Release any backing resources (no-op for local files)."""
 
     # -- daily logs ---------------------------------------------------------
 
@@ -604,6 +611,7 @@ def reports_payload(store: PriceLogStore, recorder: "Recorder | None" = None) ->
         "ok": True,
         "now": iso_ist(now),
         "market": market,
+        "storage": store.storage_kind,
         "today": {
             "date": today,
             "has_report": store.report_exists(today),
